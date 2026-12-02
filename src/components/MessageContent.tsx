@@ -4,7 +4,7 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArtifactItem } from "@/lib/types";
-import { Check, ChevronDown, ChevronRight, Copy, Eye, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Sparkles } from "lucide-react";
 
 type Props = {
   content: string;
@@ -14,6 +14,7 @@ type Props = {
 type Segment =
   | { kind: "markdown"; text: string }
   | { kind: "thinking"; text: string }
+  | { kind: "image"; prompt: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -44,7 +45,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -63,13 +64,18 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "thinking",
         text: match[1].trim(),
       });
+    } else if (match[2] !== undefined) {
+      segments.push({
+        kind: "image",
+        prompt: match[2].trim(),
+      });
     } else {
-      const title = match[2] || "Interactive Artifact";
-      const rawType = (match[3] || "html").toLowerCase();
+      const title = match[3] || "Interactive Artifact";
+      const rawType = (match[4] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[4] || type;
-      const body = match[5].trim();
+      const language = match[5] || type;
+      const body = match[6].trim();
 
       segments.push({
         kind: "artifact",
@@ -167,6 +173,37 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
       {segments.map((seg, i) => {
         if (seg.kind === "thinking") {
           return <ThinkingBlock key={i} text={seg.text} />;
+        }
+        if (seg.kind === "image") {
+          const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
+            seg.prompt
+          )}?width=1024&height=1024&nologo=true`;
+          return (
+            <div
+              key={i}
+              className="my-2 overflow-hidden rounded-2xl border border-[#343434] bg-[#202020]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imgUrl}
+                alt={seg.prompt}
+                className="max-h-[420px] w-full object-cover"
+              />
+              <div className="flex items-center justify-between px-3 py-2 font-sans text-xs text-[#A0A0A0]">
+                <span className="truncate pr-3">{seg.prompt}</span>
+                <a
+                  href={imgUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  download="claude-image.png"
+                  className="flex shrink-0 items-center gap-1 rounded-lg bg-[#383838] px-2.5 py-1 text-[#F5F5F5] hover:bg-[#454545]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Open / Save
+                </a>
+              </div>
+            </div>
+          );
         }
         if (seg.kind === "artifact") {
           return (

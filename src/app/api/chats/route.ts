@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMongoDb } from "@/lib/mongodb";
 import { createServerSupabase } from "@/lib/supabase/server";
 
+const MAX_USER_STORAGE_BYTES = 150 * 1024 * 1024; // 150 MB per user
+
 async function getCurrentUser() {
   const supabase = await createServerSupabase();
   if (!supabase) return { supabase: null, user: null };
@@ -164,6 +166,24 @@ export async function POST(req: NextRequest) {
         attachments = [],
         sources = [],
       } = body;
+      const incomingBytes =
+        Buffer.byteLength(String(content || ""), "utf8") +
+        Buffer.byteLength(JSON.stringify(attachments || []), "utf8") +
+        Buffer.byteLength(JSON.stringify(sources || []), "utf8");
+
+      const storageCol = db.collection("user_storage");
+      const usageDoc = await storageCol.findOne({ owner_id: ownerId });
+      const currentBytes = (usageDoc?.bytes_used as number) || 0;
+      if (currentBytes + incomingBytes > MAX_USER_STORAGE_BYTES) {
+        return NextResponse.json(
+          {
+            error:
+              "Storage limit reached (150 MB). Delete old chats to free space.",
+          },
+          { status: 413 }
+        );
+      }
+
       const now = new Date().toISOString();
       const id = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const doc = {
@@ -174,9 +194,15 @@ export async function POST(req: NextRequest) {
         content,
         attachments,
         sources,
+        byte_size: incomingBytes,
         created_at: now,
       };
       await db.collection("messages").insertOne(doc);
+      await storageCol.updateOne(
+        { owner_id: ownerId },
+        { $inc: { bytes_used: incomingBytes }, $set: { updated_at: now } },
+        { upsert: true }
+      );
       await db
         .collection("conversations")
         .updateOne(

@@ -1610,7 +1610,7 @@ export default function Home() {
                           setChatFilterOpen(false);
                           setUserMenuOpen(false);
                         }}
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-[#A0A0A0] outline-none transition hover:bg-[#454545] hover:text-[#F5F5F5]"
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-[#383838] text-[#F5F5F5] outline-none transition hover:bg-[#454545] md:h-7 md:w-7 md:rounded-lg md:bg-transparent md:text-[#A0A0A0]"
                         title="Attach files or toggle Web Search"
                       >
                         <Plus className="h-4 w-4" />
@@ -1837,7 +1837,7 @@ export default function Home() {
                       )}
 
                       {!incognito && (
-                      <div className="flex rounded-lg bg-[#202020] p-0.5 text-xs">
+                      <div className="hidden rounded-lg bg-[#202020] p-0.5 text-xs md:flex">
                         <button
                           type="button"
                           onClick={() => setChatMode("chat")}
@@ -1874,7 +1874,7 @@ export default function Home() {
                           setChatFilterOpen(false);
                           setUserMenuOpen(false);
                         }}
-                        className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-[#F5F5F5] outline-none hover:bg-[#454545]"
+                        className="flex items-center gap-1 rounded-full bg-[#383838] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none hover:bg-[#454545] md:rounded-lg md:bg-transparent md:px-2 md:py-1"
                       >
                         <span className="font-medium">
                           {currentModelObj.label.replace("Claude ", "")}
@@ -1987,7 +1987,7 @@ export default function Home() {
                             type="button"
                             onClick={handleVoiceInput}
                             title="Voice mode"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#D4D4D4] outline-none hover:bg-[#454545] hover:text-[#F5F5F5]"
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F5F5F5] text-[#171717] md:h-7 md:w-7 md:rounded-lg md:bg-transparent md:text-[#D4D4D4] md:hover:bg-[#454545] md:hover:text-[#F5F5F5]"
                           >
                             <AudioLines className="h-4 w-4" strokeWidth={1.8} />
                           </button>
@@ -2003,7 +2003,7 @@ export default function Home() {
                     aren&apos;t used to train Claude.
                   </p>
                 ) : (
-                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <div className="mt-4 hidden flex-wrap items-center justify-center gap-2 md:flex">
                     {CATEGORY_CHIPS.map((chip) => {
                       const Icon = chip.icon;
                       return (
