@@ -16,9 +16,17 @@ export async function GET(req: NextRequest) {
   const db = await getMongoDb();
   const conversationId = req.nextUrl.searchParams.get("conversationId");
 
-  // Prefer MongoDB if configured
+  // Prefer MongoDB if configured (only persist for logged-in users; guests are not saved)
   if (db) {
-    const ownerId = user?.id || "default_workspace";
+    if (!user) {
+      return NextResponse.json({
+        conversations: [],
+        configured: true,
+        storage: "mongodb",
+        user: null,
+      });
+    }
+    const ownerId = user.id;
 
     if (conversationId) {
       const msgs = await db
@@ -111,7 +119,13 @@ export async function POST(req: NextRequest) {
   const { action } = body;
 
   if (db) {
-    const ownerId = user?.id || "default_workspace";
+    if (!user) {
+      return NextResponse.json(
+        { error: "Guest chats are not saved. Please sign in." },
+        { status: 401 }
+      );
+    }
+    const ownerId = user.id;
 
     if (action === "create_conversation") {
       const {
@@ -265,7 +279,13 @@ export async function DELETE(req: NextRequest) {
   }
 
   if (db) {
-    const ownerId = user?.id || "default_workspace";
+    if (!user) {
+      return NextResponse.json(
+        { error: "Guest chats are not saved. Please sign in." },
+        { status: 401 }
+      );
+    }
+    const ownerId = user.id;
     await db
       .collection("conversations")
       .deleteOne({ id, owner_id: ownerId });

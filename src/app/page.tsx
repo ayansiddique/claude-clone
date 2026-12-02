@@ -167,6 +167,7 @@ export default function Home() {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingInput, setOnboardingInput] = useState("");
   const [cloudStorageEnabled, setCloudStorageEnabled] = useState(false);
+  const [guestMsgCount, setGuestMsgCount] = useState(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -204,6 +205,10 @@ export default function Home() {
     );
     const savedName = localStorage.getItem("claude_display_name");
     if (savedName) setCustomName(savedName);
+    const savedGuestCount = Number(
+      localStorage.getItem("claude_guest_count") || "0"
+    );
+    if (savedGuestCount > 0) setGuestMsgCount(savedGuestCount);
 
     const supabase = createClient();
     if (supabase) {
@@ -637,6 +642,17 @@ export default function Home() {
     if (!promptText && attachments.length === 0) return;
     if (isStreaming) return;
 
+    // Guest limit: max 3 messages, no saving, force login on 4th
+    if (!userEmail) {
+      if (guestMsgCount >= 3) {
+        setShowLoginScreen(true);
+        return;
+      }
+      const nextCount = guestMsgCount + 1;
+      setGuestMsgCount(nextCount);
+      localStorage.setItem("claude_guest_count", String(nextCount));
+    }
+
     setActiveView("chat");
 
     const userMsg: ChatMessage = {
@@ -664,7 +680,7 @@ export default function Home() {
 
     let convId = activeConversationId;
 
-    if (!convId && !incognito) {
+    if (!convId && !incognito && userEmail) {
       if (cloudStorageEnabled) {
         try {
           const res = await fetch("/api/chats", {
@@ -686,27 +702,12 @@ export default function Home() {
             }
           }
         } catch {
-          // continue in local mode
+          // continue in session
         }
-      } else {
-        convId = `local-${Date.now()}`;
-        const localConv: Conversation = {
-          id: convId,
-          title: promptText.slice(0, 42) || "New Chat",
-          model: selectedModel,
-          system_prompt: systemPrompt || null,
-          updated_at: new Date().toISOString(),
-        };
-        setActiveConversationId(convId);
-        setConversations((prev) => {
-          const next = [localConv, ...prev];
-          localStorage.setItem("claude_local_convs", JSON.stringify(next));
-          return next;
-        });
       }
     }
 
-    if (convId) {
+    if (convId && userEmail) {
       persistMessage(convId, "user", promptText, userMsg.attachments || []);
     }
 
@@ -741,6 +742,9 @@ export default function Home() {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
+        if (errData.code === "GUEST_LIMIT_REACHED") {
+          setShowLoginScreen(true);
+        }
         throw new Error(errData.error || `Request failed (${response.status})`);
       }
 
@@ -829,7 +833,7 @@ export default function Home() {
         });
       }
 
-      if (convId && accumulatedText) {
+      if (convId && accumulatedText && userEmail) {
         if (cloudStorageEnabled) {
           persistMessage(
             convId,
@@ -837,20 +841,6 @@ export default function Home() {
             accumulatedText,
             [],
             accumulatedSources
-          );
-        } else if (!incognito) {
-          const finalList = [
-            ...nextMessages,
-            {
-              id: assistantId,
-              role: "assistant" as const,
-              content: accumulatedText,
-              sources: accumulatedSources,
-            },
-          ];
-          localStorage.setItem(
-            `claude_msgs_${convId}`,
-            JSON.stringify(finalList)
           );
         }
       }

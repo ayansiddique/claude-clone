@@ -6,6 +6,17 @@ import { Attachment, WebSource } from "@/lib/types";
 import { searchWebFree } from "@/lib/web-search";
 
 const DAILY_FREE_LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 17);
+const GUEST_MAX_MESSAGES = 3;
+
+function getGeminiKeys(): string[] {
+  const multi = (process.env.GEMINI_API_KEYS || "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const single = process.env.GEMINI_API_KEY?.trim();
+  if (single && !multi.includes(single)) multi.unshift(single);
+  return multi;
+}
 
 function extractYouTubeUrls(text: string): string[] {
   const regex =
@@ -140,14 +151,14 @@ function buildGeminiParts(
 }
 
 async function handleGeminiStream(params: {
-  apiKey: string;
+  apiKeys: string[];
   model: string;
   fullSystemPrompt: string;
   messages: IncomingMessage[];
   webSearch: boolean;
   send: (payload: Record<string, unknown>) => void;
 }) {
-  const { apiKey, model, fullSystemPrompt, messages, webSearch, send } = params;
+  const { apiKeys, model, fullSystemPrompt, messages, webSearch, send } = params;
   const geminiModel = mapClaudeModelToGemini(model);
 
   const contents: Array<Record<string, unknown>> = messages.map((m, idx) => ({
@@ -198,32 +209,35 @@ async function handleGeminiStream(params: {
     let res: Response | null = null;
     let lastErrText = "";
 
-    for (const candidateModel of fallbackModels) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:streamGenerateContent?alt=sse&key=${apiKey}`;
+    for (const candidateKey of apiKeys) {
+      for (const candidateModel of fallbackModels) {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:streamGenerateContent?alt=sse&key=${candidateKey}`;
 
-      const attempt = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: fullSystemPrompt }] },
-          contents,
-          ...(tools ? { tools } : {}),
-        }),
-      });
+        const attempt = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: fullSystemPrompt }] },
+            contents,
+            ...(tools ? { tools } : {}),
+          }),
+        });
 
-      if (attempt.ok) {
-        res = attempt;
-        break;
+        if (attempt.ok) {
+          res = attempt;
+          break;
+        }
+
+        lastErrText = await attempt.text();
+        if (
+          attempt.status !== 503 &&
+          attempt.status !== 429 &&
+          attempt.status !== 404
+        ) {
+          throw new Error(`Gemini API error (${attempt.status}): ${lastErrText}`);
+        }
       }
-
-      lastErrText = await attempt.text();
-      if (
-        attempt.status !== 503 &&
-        attempt.status !== 429 &&
-        attempt.status !== 404
-      ) {
-        throw new Error(`Gemini API error (${attempt.status}): ${lastErrText}`);
-      }
+      if (res) break;
     }
 
     if (!res) {
@@ -310,13 +324,13 @@ async function handleGeminiStream(params: {
 
 export async function POST(req: NextRequest) {
   const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiKeys = getGeminiKeys();
 
-  if (!anthropicKey && !geminiKey) {
+  if (!anthropicKey && geminiKeys.length === 0) {
     return new Response(
       JSON.stringify({
         error:
-          "API key missing. Add GEMINI_API_KEY (for testing) or ANTHROPIC_API_KEY to .env.local and restart the server.",
+          "API key missing. Add GEMINI_API_KEY (or GEMINI_API_KEYS) or ANTHROPIC_API_KEY to .env.local and restart the server.",
       }),
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
@@ -337,17 +351,61 @@ export async function POST(req: NextRequest) {
     extendedThinking?: boolean;
   };
 
-  // Daily per-user rate limit via MongoDB
+  // Guest 3-message limit & Logged-in daily 17-message limit via MongoDB
   try {
+    const supabase = await createServerSupabase();
+    const userRes = supabase ? await supabase.auth.getUser() : null;
+    const authUser = userRes?.data?.user || null;
     const db = await getMongoDb();
-    if (db) {
-      const supabase = await createServerSupabase();
-      const userRes = supabase ? await supabase.auth.getUser() : null;
-      const userId = userRes?.data?.user?.id || "guest_workspace";
-      const today = new Date().toISOString().slice(0, 10);
 
+    if (!authUser) {
+      // Guest limit: max 3 messages (checked by client conversation length + IP)
+      const userTurns = messages.filter((m) => m.role === "user").length;
+      if (userTurns > GUEST_MAX_MESSAGES) {
+        return new Response(
+          JSON.stringify({
+            code: "GUEST_LIMIT_REACHED",
+            error:
+              "Guest limit reached (3 messages). Please sign in with Google or Email to continue.",
+          }),
+          { status: 401, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (db) {
+        const ip =
+          req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+          "local_guest";
+        const guestCol = db.collection("guest_usage");
+        const existingGuest = await guestCol.findOne({ ip });
+        if (
+          existingGuest &&
+          (existingGuest.count as number) >= GUEST_MAX_MESSAGES
+        ) {
+          return new Response(
+            JSON.stringify({
+              code: "GUEST_LIMIT_REACHED",
+              error:
+                "Guest limit reached (3 messages). Please sign in with Google or Email to continue.",
+            }),
+            { status: 401, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        await guestCol.updateOne(
+          { ip },
+          {
+            $inc: { count: 1 },
+            $set: { updated_at: new Date().toISOString() },
+          },
+          { upsert: true }
+        );
+      }
+    } else if (db) {
+      const today = new Date().toISOString().slice(0, 10);
       const usageCol = db.collection("usage_logs");
-      const existing = await usageCol.findOne({ user_id: userId, date: today });
+      const existing = await usageCol.findOne({
+        user_id: authUser.id,
+        date: today,
+      });
       if (existing && (existing.count as number) >= DAILY_FREE_LIMIT) {
         return new Response(
           JSON.stringify({
@@ -357,7 +415,7 @@ export async function POST(req: NextRequest) {
         );
       }
       await usageCol.updateOne(
-        { user_id: userId, date: today },
+        { user_id: authUser.id, date: today },
         { $inc: { count: 1 }, $set: { updated_at: new Date().toISOString() } },
         { upsert: true }
       );
@@ -482,10 +540,10 @@ export async function POST(req: NextRequest) {
               { role: "user", content: toolResults },
             ];
           }
-        } else if (geminiKey) {
+        } else if (geminiKeys.length > 0) {
           try {
             await handleGeminiStream({
-              apiKey: geminiKey,
+              apiKeys: geminiKeys,
               model,
               fullSystemPrompt,
               messages,
@@ -501,7 +559,7 @@ export async function POST(req: NextRequest) {
                 status: "Connection interrupted — reconnecting...",
               });
               await handleGeminiStream({
-                apiKey: geminiKey,
+                apiKeys: geminiKeys,
                 model,
                 fullSystemPrompt,
                 messages,
