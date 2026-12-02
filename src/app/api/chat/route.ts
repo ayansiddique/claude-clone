@@ -1,0 +1,535 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { NextRequest } from "next/server";
+import { getMongoDb } from "@/lib/mongodb";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { Attachment, WebSource } from "@/lib/types";
+import { searchWebFree } from "@/lib/web-search";
+
+const DAILY_FREE_LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || 17);
+
+function extractYouTubeUrls(text: string): string[] {
+  const regex =
+    /https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=([\w-]+)|youtu\.be\/([\w-]+)|youtube\.com\/shorts\/([\w-]+))[^\s]*/gi;
+  const normalized: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const id = match[1] || match[2] || match[3];
+    if (id) normalized.push(`https://www.youtube.com/watch?v=${id}`);
+  }
+  return Array.from(new Set(normalized));
+}
+
+async function fetchVideoMetadata(url: string): Promise<string | null> {
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
+    const res = await fetch(oembedUrl, { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { title?: string; author_name?: string };
+    return `Video Title: "${data.title || "Unknown"}" by ${data.author_name || "Unknown"} (${url})`;
+  } catch {
+    return null;
+  }
+}
+
+type IncomingMessage = {
+  role: "user" | "assistant";
+  content: string;
+  attachments?: Attachment[];
+};
+
+const BASE_SYSTEM_PROMPT = `You are Claude, a helpful, thoughtful, and natural AI assistant.
+Respond in Claude's warm, concise, and direct style. On simple greetings like "hi" or "hello", reply briefly and naturally (e.g., "Hello! How can I help you today?") without mentioning coding or websites unless the user asks. Never refer to yourself as Gemini or Google.
+Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
+<artifact title="Short Descriptive Title" type="html" language="html">
+...complete standalone HTML/CSS/JS code...
+</artifact>
+When generating an HTML Artifact, make it Awwwards-level: use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, a clean horizontal navbar, responsive layout, and Three.js (<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>) when 3D is requested.
+For SVG graphics, use type="svg" language="svg".`;
+
+function buildAnthropicContent(
+  text: string,
+  attachments?: Attachment[]
+): Anthropic.MessageParam["content"] {
+  if (!attachments || attachments.length === 0) {
+    return text;
+  }
+
+  const blocks: Anthropic.ContentBlockParam[] = [];
+
+  for (const att of attachments) {
+    if (att.type.startsWith("image/")) {
+      const mediaType = att.type as
+        | "image/jpeg"
+        | "image/png"
+        | "image/gif"
+        | "image/webp";
+      blocks.push({
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: mediaType,
+          data: att.data,
+        },
+      });
+    } else if (att.type === "application/pdf") {
+      blocks.push({
+        type: "document",
+        source: {
+          type: "base64",
+          media_type: "application/pdf",
+          data: att.data,
+        },
+      });
+    } else if (att.isText) {
+      blocks.push({
+        type: "text",
+        text: `<attached_file name="${att.name}">\n${att.data}\n</attached_file>`,
+      });
+    }
+  }
+
+  if (text.trim()) {
+    blocks.push({ type: "text", text });
+  }
+
+  return blocks;
+}
+
+function mapClaudeModelToGemini(claudeModel: string): string {
+  if (claudeModel.includes("opus")) return "gemini-2.5-pro";
+  if (claudeModel.includes("haiku")) return "gemini-3.5-flash-lite";
+  return "gemini-2.5-flash";
+}
+
+function buildGeminiParts(
+  text: string,
+  attachments?: Attachment[],
+  includeVideoFileData = false
+) {
+  const parts: Array<Record<string, unknown>> = [];
+  if (attachments && attachments.length > 0) {
+    for (const att of attachments) {
+      if (att.type.startsWith("image/") || att.type === "application/pdf") {
+        parts.push({
+          inlineData: {
+            mimeType: att.type,
+            data: att.data,
+          },
+        });
+      } else if (att.isText) {
+        parts.push({
+          text: `<attached_file name="${att.name}">\n${att.data}\n</attached_file>`,
+        });
+      }
+    }
+  }
+  if (includeVideoFileData && text) {
+    for (const ytUrl of extractYouTubeUrls(text)) {
+      parts.push({
+        fileData: {
+          mimeType: "video/mp4",
+          fileUri: ytUrl,
+        },
+      });
+    }
+  }
+  if (text.trim() || parts.length === 0) {
+    parts.push({ text: text || " " });
+  }
+  return parts;
+}
+
+async function handleGeminiStream(params: {
+  apiKey: string;
+  model: string;
+  fullSystemPrompt: string;
+  messages: IncomingMessage[];
+  webSearch: boolean;
+  send: (payload: Record<string, unknown>) => void;
+}) {
+  const { apiKey, model, fullSystemPrompt, messages, webSearch, send } = params;
+  const geminiModel = mapClaudeModelToGemini(model);
+
+  const contents: Array<Record<string, unknown>> = messages.map((m, idx) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: buildGeminiParts(
+      m.content,
+      m.attachments,
+      idx === messages.length - 1 && m.role === "user"
+    ),
+  }));
+
+  const tools = webSearch
+    ? [
+        {
+          functionDeclarations: [
+            {
+              name: "web_search",
+              description:
+                "Search the live web using DuckDuckGo for current news, facts, documentation, prices, or recent events.",
+              parameters: {
+                type: "OBJECT",
+                properties: {
+                  query: {
+                    type: "STRING",
+                    description: "The search query to look up on the web.",
+                  },
+                },
+                required: ["query"],
+              },
+            },
+          ],
+        },
+      ]
+    : undefined;
+
+  let collectedSources: WebSource[] = [];
+
+  const fallbackModels = Array.from(
+    new Set([
+      geminiModel,
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash",
+      "gemini-2.5-pro",
+    ])
+  );
+
+  for (let step = 0; step < 3; step++) {
+    let res: Response | null = null;
+    let lastErrText = "";
+
+    for (const candidateModel of fallbackModels) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:streamGenerateContent?alt=sse&key=${apiKey}`;
+
+      const attempt = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: fullSystemPrompt }] },
+          contents,
+          ...(tools ? { tools } : {}),
+        }),
+      });
+
+      if (attempt.ok) {
+        res = attempt;
+        break;
+      }
+
+      lastErrText = await attempt.text();
+      if (
+        attempt.status !== 503 &&
+        attempt.status !== 429 &&
+        attempt.status !== 404
+      ) {
+        throw new Error(`Gemini API error (${attempt.status}): ${lastErrText}`);
+      }
+    }
+
+    if (!res) {
+      throw new Error(`Gemini API temporarily busy (503): ${lastErrText}`);
+    }
+
+    const reader = res.body?.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let pendingFunctionCall: { name: string; args: { query?: string } } | null =
+      null;
+
+    if (reader) {
+      while (true) {
+        const readPromise = reader.read();
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("STREAM_STALL")), 25000)
+        );
+        const { value, done } = await Promise.race([
+          readPromise,
+          timeoutPromise,
+        ]);
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const jsonStr = line.slice(6).trim();
+          if (!jsonStr) continue;
+
+          try {
+            const chunk = JSON.parse(jsonStr);
+            const parts = chunk?.candidates?.[0]?.content?.parts || [];
+            for (const part of parts) {
+              if (typeof part.text === "string" && part.text.length > 0) {
+                send({ type: "text", text: part.text });
+              }
+              if (part.functionCall) {
+                pendingFunctionCall = part.functionCall;
+              }
+            }
+          } catch {
+            // ignore partial JSON lines
+          }
+        }
+      }
+    }
+
+    if (!pendingFunctionCall) {
+      break;
+    }
+
+    if (pendingFunctionCall.name === "web_search") {
+      const query = pendingFunctionCall.args?.query || "";
+      send({ type: "status", status: `Searching web: "${query}"...` });
+
+      const results = await searchWebFree(query, 5);
+      collectedSources = [...collectedSources, ...results];
+      send({ type: "sources", sources: collectedSources });
+
+      contents.push({
+        role: "model",
+        parts: [{ functionCall: pendingFunctionCall }],
+      });
+      contents.push({
+        role: "user",
+        parts: [
+          {
+            functionResponse: {
+              name: "web_search",
+              response: { results },
+            },
+          },
+        ],
+      });
+    } else {
+      break;
+    }
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+
+  if (!anthropicKey && !geminiKey) {
+    return new Response(
+      JSON.stringify({
+        error:
+          "API key missing. Add GEMINI_API_KEY (for testing) or ANTHROPIC_API_KEY to .env.local and restart the server.",
+      }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  const body = await req.json();
+  const {
+    messages = [],
+    model = "claude-sonnet-4-5",
+    systemPrompt = "",
+    webSearch = false,
+    extendedThinking = false,
+  } = body as {
+    messages: IncomingMessage[];
+    model?: string;
+    systemPrompt?: string;
+    webSearch?: boolean;
+    extendedThinking?: boolean;
+  };
+
+  // Daily per-user rate limit via MongoDB
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const supabase = await createServerSupabase();
+      const userRes = supabase ? await supabase.auth.getUser() : null;
+      const userId = userRes?.data?.user?.id || "guest_workspace";
+      const today = new Date().toISOString().slice(0, 10);
+
+      const usageCol = db.collection("usage_logs");
+      const existing = await usageCol.findOne({ user_id: userId, date: today });
+      if (existing && (existing.count as number) >= DAILY_FREE_LIMIT) {
+        return new Response(
+          JSON.stringify({
+            error: `Daily free limit reached (${DAILY_FREE_LIMIT} messages/day). Upgrade to Pro or try again tomorrow.`,
+          }),
+          { status: 429, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      await usageCol.updateOne(
+        { user_id: userId, date: today },
+        { $inc: { count: 1 }, $set: { updated_at: new Date().toISOString() } },
+        { upsert: true }
+      );
+    }
+  } catch {
+    // Do not block chat if usage logging fails
+  }
+
+  // Enrich latest user message with YouTube metadata + web search if video link is provided
+  const lastMsg = messages[messages.length - 1];
+  let videoContext = "";
+  if (lastMsg?.role === "user") {
+    const ytUrls = extractYouTubeUrls(lastMsg.content);
+    if (ytUrls.length > 0) {
+      const metas = await Promise.all(ytUrls.map(fetchVideoMetadata));
+      const valid = metas.filter(Boolean);
+      if (valid.length > 0) {
+        videoContext = `\n\nAttached Video Link Context:\n${valid.join("\n")}\nAnalyze the video topic, style, visual/animation approach, and give clear actionable prompts if requested.`;
+      }
+    }
+  }
+
+  const thinkingInstruction = extendedThinking
+    ? "\n\nBefore answering, think carefully step-by-step inside a <thinking>...</thinking> block, then give your clear final answer outside the tag."
+    : "";
+
+  const fullSystemPrompt = systemPrompt.trim()
+    ? `${BASE_SYSTEM_PROMPT}${thinkingInstruction}${videoContext}\n\nUser Custom Instructions:\n${systemPrompt.trim()}`
+    : `${BASE_SYSTEM_PROMPT}${thinkingInstruction}${videoContext}`;
+
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) => {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+        );
+      };
+
+      try {
+        if (anthropicKey) {
+          const client = new Anthropic({ apiKey: anthropicKey });
+          const anthropicMessages: Anthropic.MessageParam[] = messages.map(
+            (m) => ({
+              role: m.role,
+              content: buildAnthropicContent(m.content, m.attachments),
+            })
+          );
+
+          const tools: Anthropic.Tool[] = webSearch
+            ? [
+                {
+                  name: "web_search",
+                  description:
+                    "Search the live web using DuckDuckGo for current news, facts, documentation, prices, or recent events.",
+                  input_schema: {
+                    type: "object" as const,
+                    properties: {
+                      query: {
+                        type: "string",
+                        description: "The search query to look up on the web.",
+                      },
+                    },
+                    required: ["query"],
+                  },
+                },
+              ]
+            : [];
+
+          let currentMessages = [...anthropicMessages];
+          let collectedSources: WebSource[] = [];
+
+          for (let step = 0; step < 3; step++) {
+            const messageStream = client.messages.stream({
+              model,
+              max_tokens: 4096,
+              system: fullSystemPrompt,
+              messages: currentMessages,
+              ...(tools.length > 0 ? { tools } : {}),
+            });
+
+            messageStream.on("text", (textDelta) => {
+              send({ type: "text", text: textDelta });
+            });
+
+            const finalMessage = await messageStream.finalMessage();
+
+            const toolUseBlocks = finalMessage.content.filter(
+              (b): b is Anthropic.ToolUseBlock => b.type === "tool_use"
+            );
+
+            if (toolUseBlocks.length === 0) {
+              break;
+            }
+
+            const toolResults: Anthropic.ToolResultBlockParam[] = [];
+            for (const toolCall of toolUseBlocks) {
+              if (toolCall.name === "web_search") {
+                const query =
+                  (toolCall.input as { query?: string })?.query || "";
+                send({ type: "status", status: `Searching web: "${query}"...` });
+
+                const results = await searchWebFree(query, 5);
+                collectedSources = [...collectedSources, ...results];
+                send({ type: "sources", sources: collectedSources });
+
+                toolResults.push({
+                  type: "tool_result",
+                  tool_use_id: toolCall.id,
+                  content:
+                    results.length > 0
+                      ? JSON.stringify(results, null, 2)
+                      : "No search results found.",
+                });
+              }
+            }
+
+            currentMessages = [
+              ...currentMessages,
+              { role: "assistant", content: finalMessage.content },
+              { role: "user", content: toolResults },
+            ];
+          }
+        } else if (geminiKey) {
+          try {
+            await handleGeminiStream({
+              apiKey: geminiKey,
+              model,
+              fullSystemPrompt,
+              messages,
+              webSearch,
+              send,
+            });
+          } catch (streamErr) {
+            const msg =
+              streamErr instanceof Error ? streamErr.message : "";
+            if (msg === "STREAM_STALL" || msg.includes("network") || msg.includes("fetch")) {
+              send({
+                type: "status",
+                status: "Connection interrupted — reconnecting...",
+              });
+              await handleGeminiStream({
+                apiKey: geminiKey,
+                model,
+                fullSystemPrompt,
+                messages,
+                webSearch,
+                send,
+              });
+            } else {
+              throw streamErr;
+            }
+          }
+        }
+
+        send({ type: "done" });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Failed to call AI API";
+        send({ type: "error", error: message });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
