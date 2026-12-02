@@ -4,16 +4,9 @@ import { useState } from "react";
 import {
   ArrowRight,
   BadgeCheck,
-  Code2,
-  FileSpreadsheet,
-  FileText,
-  Globe,
-  Languages,
   MoreHorizontal,
   Search,
   SlidersHorizontal,
-  Sparkles,
-  Video,
 } from "lucide-react";
 
 type PluginItem = {
@@ -30,7 +23,11 @@ type PluginItem = {
     | "urdu"
     | "prompt"
     | "url"
-    | "data";
+    | "data"
+    | "sql"
+    | "seo"
+    | "resume"
+    | "tutor";
 };
 
 const PLUGINS: PluginItem[] = [
@@ -67,6 +64,22 @@ const PLUGINS: PluginItem[] = [
     icon: "vision",
   },
   {
+    id: "url_reader",
+    name: "Webpage Reader",
+    description: "Fetch & summarize any public website link automatically",
+    author: "Built-in",
+    category: "Tool",
+    icon: "url",
+  },
+  {
+    id: "data_csv",
+    name: "CSV & JSON Analyzer",
+    description: "Analyze uploaded spreadsheets, CSV, and JSON files",
+    author: "Built-in",
+    category: "Tool",
+    icon: "data",
+  },
+  {
     id: "roman_urdu",
     name: "Roman Urdu & Multilingual",
     description: "Natural Roman Urdu, Urdu & English responses",
@@ -83,41 +96,214 @@ const PLUGINS: PluginItem[] = [
     icon: "prompt",
   },
   {
-    id: "url_reader",
-    name: "Webpage Reader",
-    description: "Read & summarize any public website link",
-    author: "Built-in",
-    category: "Tool",
-    icon: "url",
-  },
-  {
-    id: "data_csv",
-    name: "CSV & JSON Analyzer",
-    description: "Analyze uploaded spreadsheets, CSV, and JSON files",
+    id: "sql_db",
+    name: "SQL & MongoDB Architect",
+    description: "Write & optimize PostgreSQL, Supabase & MongoDB queries",
     author: "Built-in",
     category: "Skill",
-    icon: "data",
+    icon: "sql",
+  },
+  {
+    id: "seo_writer",
+    name: "SEO & Content Strategist",
+    description: "High-ranking blog posts, meta tags & keyword outlines",
+    author: "Built-in",
+    category: "Skill",
+    icon: "seo",
+  },
+  {
+    id: "resume_pro",
+    name: "Resume & Proposal Pro",
+    description: "ATS-friendly CVs, cover letters & Upwork/Fiverr proposals",
+    author: "Built-in",
+    category: "Skill",
+    icon: "resume",
+  },
+  {
+    id: "study_tutor",
+    name: "Math & Study Tutor",
+    description: "Step-by-step math, science & exam preparation tutor",
+    author: "Built-in",
+    category: "Skill",
+    icon: "tutor",
   },
 ];
 
-function PluginBadgeIcon({ icon }: { icon: PluginItem["icon"] }) {
+function Glossy3DIcon({ icon }: { icon: PluginItem["icon"] }) {
   switch (icon) {
     case "web":
-      return <Globe className="h-5 w-5 text-emerald-400" />;
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-web" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#34D399" />
+              <stop offset="100%" stopColor="#059669" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-web)" />
+          <circle cx="18" cy="18" r="9" fill="none" stroke="#ECFDF5" strokeWidth="2" />
+          <ellipse cx="18" cy="18" rx="4.5" ry="9" fill="none" stroke="#ECFDF5" strokeWidth="1.6" />
+          <line x1="9" y1="18" x2="27" y2="18" stroke="#ECFDF5" strokeWidth="1.6" />
+        </svg>
+      );
     case "artifacts":
-      return <Code2 className="h-5 w-5 text-[#D97757]" />;
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-art" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FB923C" />
+              <stop offset="100%" stopColor="#C2410C" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-art)" />
+          <polygon points="18,8 27,13 27,23 18,28 9,23 9,13" fill="#FFF7ED" opacity="0.25" />
+          <path d="M14 14l-4 4 4 4M22 14l4 4-4 4M19.5 12l-3 12" stroke="#FFF7ED" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </svg>
+      );
     case "youtube":
-      return <Video className="h-5 w-5 text-red-400" />;
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-yt" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#F87171" />
+              <stop offset="100%" stopColor="#DC2626" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-yt)" />
+          <rect x="7" y="10" width="22" height="16" rx="4.5" fill="#FFFFFF" />
+          <polygon points="16,14 23,18 16,22" fill="#DC2626" />
+        </svg>
+      );
     case "vision":
-      return <FileText className="h-5 w-5 text-sky-400" />;
-    case "urdu":
-      return <Languages className="h-5 w-5 text-amber-400" />;
-    case "prompt":
-      return <Sparkles className="h-5 w-5 text-purple-400" />;
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-vis" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#60A5FA" />
+              <stop offset="100%" stopColor="#2563EB" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-vis)" />
+          <rect x="9" y="8" width="18" height="20" rx="3" fill="#EFF6FF" />
+          <line x1="13" y1="14" x2="23" y2="14" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" />
+          <line x1="13" y1="19" x2="23" y2="19" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" />
+          <line x1="13" y1="24" x2="19" y2="24" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
     case "url":
-      return <Globe className="h-5 w-5 text-cyan-400" />;
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-url" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#22D3EE" />
+              <stop offset="100%" stopColor="#0284C7" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-url)" />
+          <path d="M15 21a4 4 0 0 1 0-6l3-3a4 4 0 0 1 6 6l-1.5 1.5" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+          <path d="M21 15a4 4 0 0 1 0 6l-3 3a4 4 0 0 1-6-6l1.5-1.5" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+        </svg>
+      );
     case "data":
-      return <FileSpreadsheet className="h-5 w-5 text-lime-400" />;
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-csv" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#4ADE80" />
+              <stop offset="100%" stopColor="#15803D" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-csv)" />
+          <rect x="8" y="10" width="20" height="16" rx="2.5" fill="#FFFFFF" opacity="0.95" />
+          <line x1="8" y1="15" x2="28" y2="15" stroke="#15803D" strokeWidth="1.5" />
+          <line x1="15" y1="10" x2="15" y2="26" stroke="#15803D" strokeWidth="1.5" />
+        </svg>
+      );
+    case "urdu":
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-urdu" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FBBF24" />
+              <stop offset="100%" stopColor="#D97706" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-urdu)" />
+          <text x="18" y="23" textAnchor="middle" fontSize="14" fontWeight="bold" fill="#FFFFFF">
+            Aa
+          </text>
+        </svg>
+      );
+    case "prompt":
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-pro" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#C084FC" />
+              <stop offset="100%" stopColor="#7E22CE" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-pro)" />
+          <path d="M18 8l2.5 7.5L28 18l-7.5 2.5L18 28l-2.5-7.5L8 18l7.5-2.5Z" fill="#FAF5FF" />
+        </svg>
+      );
+    case "sql":
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-sql" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#818CF8" />
+              <stop offset="100%" stopColor="#4338CA" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-sql)" />
+          <ellipse cx="18" cy="12" rx="8" ry="3.2" fill="#EEF2FF" />
+          <path d="M10 12v12c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2V12" fill="none" stroke="#EEF2FF" strokeWidth="2" />
+          <path d="M10 18c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2" fill="none" stroke="#EEF2FF" strokeWidth="1.6" />
+        </svg>
+      );
+    case "seo":
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-seo" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#F472B6" />
+              <stop offset="100%" stopColor="#DB2777" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-seo)" />
+          <path d="M9 24l6-6 4 4 8-9" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <polyline points="22,13 27,13 27,18" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </svg>
+      );
+    case "resume":
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-res" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0369A1" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-res)" />
+          <circle cx="18" cy="14" r="4" fill="#FFFFFF" />
+          <path d="M11 26c0-3.5 3.1-6 7-6s7 2.5 7 6" fill="#FFFFFF" />
+        </svg>
+      );
+    case "tutor":
+      return (
+        <svg viewBox="0 0 36 36" className="h-8 w-8">
+          <defs>
+            <linearGradient id="g-tut" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FB7185" />
+              <stop offset="100%" stopColor="#BE123C" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#g-tut)" />
+          <polygon points="18,9 29,15 18,21 7,15" fill="#FFFFFF" />
+          <path d="M12 18v5c0 2 2.7 3.5 6 3.5s6-1.5 6-3.5v-5" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+        </svg>
+      );
   }
 }
 
@@ -141,12 +327,12 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
     return matchesTab && matchesQuery;
   });
 
-  const activeNames = PLUGINS.filter((p) => enabledPlugins[p.id]).map((p) =>
-    p.name.toLowerCase()
-  );
+  const activeNames = PLUGINS.filter(
+    (p) => enabledPlugins[p.id] !== false
+  ).map((p) => p.name.toLowerCase());
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto bg-[#171717] px-8 py-6">
+    <div className="flex flex-1 flex-col overflow-y-auto bg-[#171717] px-4 py-6 sm:px-8">
       <div className="mx-auto w-full max-w-5xl">
         {/* Header */}
         <div className="flex items-center justify-between">
@@ -155,7 +341,7 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
               Plugins
             </h1>
             <p className="mt-1 text-xs text-[#A0A0A0]">
-              100% free built-in tools &amp; skills — no extra tokens needed.
+              12 free built-in tools &amp; skills — all working, zero tokens needed.
             </p>
           </div>
           <button className="rounded-lg p-1.5 text-[#A0A0A0] outline-none hover:bg-[#454545] hover:text-[#F5F5F5]">
@@ -165,7 +351,7 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
 
         {/* Search + Filter Bar */}
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
-          <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-[#414141] bg-[#303030] px-3.5 py-2">
+          <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-[#414141] bg-[#303030] px-3.5 py-2">
             <Search className="h-4 w-4 text-[#A0A0A0]" />
             <input
               type="text"
@@ -197,11 +383,11 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
           </button>
         </div>
 
-        {/* Your plugins */}
+        {/* Active summary */}
         <div className="mt-7 border-b border-[#343434] pb-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-medium text-[#F5F5F5]">
-              Active plugins
+              Active plugins ({activeNames.length})
             </h2>
             <button
               onClick={() => setTab("All")}
@@ -211,28 +397,20 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <p className="mt-1.5 text-xs text-[#A0A0A0]">
-            Included:{" "}
-            {activeNames.length > 0
-              ? activeNames.join(", ")
-              : "duckduckgo web search, artifacts & 3d studio"}
+          <p className="mt-1.5 line-clamp-2 text-xs text-[#A0A0A0]">
+            Included: {activeNames.join(", ")}
           </p>
         </div>
 
-        {/* Built-in Free Plugins */}
+        {/* Grid */}
         <div className="mt-6">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-[#F5F5F5]">
-              Free built-in plugins
-            </h2>
-          </div>
+          <h2 className="mb-4 text-sm font-medium text-[#F5F5F5]">
+            Free built-in plugins
+          </h2>
 
           <div className="grid grid-cols-1 gap-x-8 gap-y-1 md:grid-cols-2">
             {filtered.map((plugin) => {
-              const isEnabled =
-                enabledPlugins[plugin.id] !== undefined
-                  ? Boolean(enabledPlugins[plugin.id])
-                  : true;
+              const isEnabled = enabledPlugins[plugin.id] !== false;
               return (
                 <div
                   key={plugin.id}
@@ -240,8 +418,8 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
                   className="flex cursor-pointer items-center justify-between rounded-xl border-b border-[#343434] px-2 py-4 transition hover:bg-[#202020]"
                 >
                   <div className="flex min-w-0 items-start gap-3.5">
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2A2A28]">
-                      <PluginBadgeIcon icon={plugin.icon} />
+                    <div className="mt-0.5 shrink-0">
+                      <Glossy3DIcon icon={plugin.icon} />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">

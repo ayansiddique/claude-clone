@@ -51,7 +51,7 @@ export function ArtifactPanel({ artifact, onClose }: Props) {
       : artifact.content;
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-[#343434] bg-[#202020] lg:w-[48%]">
+    <aside className="fixed inset-0 z-40 flex h-full w-full flex-col border-l border-[#343434] bg-[#202020] lg:static lg:w-[48%]">
       <div className="flex items-center justify-between border-b border-[#343434] px-4 py-3">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold text-[#F5F5F5]">

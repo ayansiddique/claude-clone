@@ -42,6 +42,29 @@ async function fetchVideoMetadata(url: string): Promise<string | null> {
   }
 }
 
+async function fetchWebpageSnippet(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = titleMatch ? titleMatch[1].trim() : url;
+    const text = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 1800);
+    return `Webpage (${title} - ${url}):\n${text}`;
+  } catch {
+    return null;
+  }
+}
+
 type IncomingMessage = {
   role: "user" | "assistant";
   content: string;
@@ -343,12 +366,14 @@ export async function POST(req: NextRequest) {
     systemPrompt = "",
     webSearch = false,
     extendedThinking = false,
+    enabledPlugins = {},
   } = body as {
     messages: IncomingMessage[];
     model?: string;
     systemPrompt?: string;
     webSearch?: boolean;
     extendedThinking?: boolean;
+    enabledPlugins?: Record<string, boolean>;
   };
 
   // Guest 3-message limit & Logged-in daily 17-message limit via MongoDB
@@ -424,27 +449,53 @@ export async function POST(req: NextRequest) {
     // Do not block chat if usage logging fails
   }
 
-  // Enrich latest user message with YouTube metadata + web search if video link is provided
+  // Enrich latest user message with YouTube metadata & Webpage Reader if links are provided
   const lastMsg = messages[messages.length - 1];
-  let videoContext = "";
+  let linkContext = "";
   if (lastMsg?.role === "user") {
     const ytUrls = extractYouTubeUrls(lastMsg.content);
-    if (ytUrls.length > 0) {
+    if (ytUrls.length > 0 && enabledPlugins.youtube !== false) {
       const metas = await Promise.all(ytUrls.map(fetchVideoMetadata));
       const valid = metas.filter(Boolean);
       if (valid.length > 0) {
-        videoContext = `\n\nAttached Video Link Context:\n${valid.join("\n")}\nAnalyze the video topic, style, visual/animation approach, and give clear actionable prompts if requested.`;
+        linkContext += `\n\nAttached Video Link Context:\n${valid.join("\n")}\nAnalyze the video topic, style, visual/animation approach, and give clear actionable prompts if requested.`;
+      }
+    }
+
+    if (enabledPlugins.url_reader !== false) {
+      const allUrls = lastMsg.content.match(/https?:\/\/[^\s]+/gi) || [];
+      const webUrls = allUrls
+        .filter((u) => !/youtube\.com|youtu\.be/i.test(u))
+        .slice(0, 2);
+      if (webUrls.length > 0) {
+        const pages = await Promise.all(webUrls.map(fetchWebpageSnippet));
+        const validPages = pages.filter(Boolean);
+        if (validPages.length > 0) {
+          linkContext += `\n\nFetched Webpage Content:\n${validPages.join("\n\n")}`;
+        }
       }
     }
   }
+
+  const activeSkills: string[] = [];
+  if (enabledPlugins.roman_urdu) activeSkills.push("Match Roman Urdu / Urdu naturally when the user uses it.");
+  if (enabledPlugins.prompt_pro) activeSkills.push("Provide detailed, production-ready AI image/video/script prompts when asked.");
+  if (enabledPlugins.sql_db) activeSkills.push("Provide optimized SQL/Supabase/MongoDB schemas and queries when asked.");
+  if (enabledPlugins.seo_writer) activeSkills.push("Include SEO-friendly headings, keywords, and meta descriptions for content requests.");
+  if (enabledPlugins.resume_pro) activeSkills.push("Format resumes, cover letters, and freelance proposals professionally.");
+  if (enabledPlugins.study_tutor) activeSkills.push("Explain math and study topics step-by-step clearly.");
+  const skillInstruction =
+    activeSkills.length > 0
+      ? `\n\nActive Skills:\n- ${activeSkills.join("\n- ")}`
+      : "";
 
   const thinkingInstruction = extendedThinking
     ? "\n\nBefore answering, think carefully step-by-step inside a <thinking>...</thinking> block, then give your clear final answer outside the tag."
     : "";
 
   const fullSystemPrompt = systemPrompt.trim()
-    ? `${BASE_SYSTEM_PROMPT}${thinkingInstruction}${videoContext}\n\nUser Custom Instructions:\n${systemPrompt.trim()}`
-    : `${BASE_SYSTEM_PROMPT}${thinkingInstruction}${videoContext}`;
+    ? `${BASE_SYSTEM_PROMPT}${skillInstruction}${thinkingInstruction}${linkContext}\n\nUser Custom Instructions:\n${systemPrompt.trim()}`
+    : `${BASE_SYSTEM_PROMPT}${skillInstruction}${thinkingInstruction}${linkContext}`;
 
   const encoder = new TextEncoder();
 

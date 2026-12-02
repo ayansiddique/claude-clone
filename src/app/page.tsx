@@ -199,6 +199,9 @@ export default function Home() {
   };
 
   useEffect(() => {
+    if (window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
     const h = new Date().getHours();
     setTimeGreeting(
       h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
@@ -732,6 +735,7 @@ export default function Home() {
           systemPrompt: effectiveSystemPrompt,
           webSearch: webSearchEnabled,
           extendedThinking,
+          enabledPlugins,
           messages: nextMessages.map((m) => ({
             role: m.role,
             content: m.content,
@@ -910,9 +914,17 @@ export default function Home() {
         </div>
       )}
 
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && !incognito && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-black/50 md:hidden"
+        />
+      )}
+
       {/* Left Sidebar (hidden in Incognito) */}
       {sidebarOpen && !incognito && (
-        <aside className="relative flex h-full w-60 shrink-0 flex-col border-r border-[#343434] bg-[#202020]">
+        <aside className="fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col border-r border-[#343434] bg-[#202020] md:static md:w-60">
           <div className="flex items-center justify-between px-3 py-3">
             <div className="flex items-center gap-2">
               <button
