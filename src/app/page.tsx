@@ -340,6 +340,9 @@ export default function Home() {
     setAttachments([]);
     setActiveArtifact(null);
     setStatusText(null);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
   };
 
   const handleSelectConversation = async (conv: Conversation) => {
@@ -924,7 +927,7 @@ export default function Home() {
 
       {/* Left Sidebar (hidden in Incognito) */}
       {sidebarOpen && !incognito && (
-        <aside className="fixed inset-y-0 left-0 z-40 flex h-full w-64 shrink-0 flex-col border-r border-[#343434] bg-[#202020] md:static md:w-60">
+        <aside className="fixed inset-y-0 left-0 z-40 flex h-full w-full shrink-0 flex-col border-r border-[#343434] bg-[#171717] md:static md:w-60 md:bg-[#202020]">
           <div className="flex items-center justify-between px-3 py-3">
             <div className="flex items-center gap-2">
               <button
@@ -1189,7 +1192,7 @@ export default function Home() {
           </div>
 
           {/* Bottom User Bar */}
-          <div ref={userMenuRef} className="relative border-t border-[#343434] p-2.5">
+          <div ref={userMenuRef} className="relative border-t border-[#343434] p-3 md:p-2.5">
             {userMenuOpen && (
               <div className="fixed bottom-14 left-2.5 z-50 flex items-end gap-1.5">
                 <div className="w-64 rounded-xl border border-[#414141] bg-[#202020] p-1.5 text-xs text-[#F5F5F5]">
@@ -1370,9 +1373,17 @@ export default function Home() {
               <button
                 onClick={() => setActiveView("plugins")}
                 title="Get apps and extensions"
-                className="rounded p-1 text-[#A0A0A0] outline-none hover:text-[#F5F5F5]"
+                className="hidden rounded p-1 text-[#A0A0A0] outline-none hover:text-[#F5F5F5] md:block"
               >
                 <Monitor className="h-4 w-4" />
+              </button>
+
+              <button
+                onClick={handleNewChat}
+                className="flex items-center gap-1.5 rounded-full bg-[#F5F5F5] px-4 py-2 text-xs font-semibold text-[#171717] md:hidden"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New chat
               </button>
             </div>
           </div>
@@ -1380,6 +1391,20 @@ export default function Home() {
       )}
 
       {/* Main Content Switcher */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile Top Bar for non-chat views */}
+        {activeView !== "chat" && (
+          <div className="flex items-center justify-between border-b border-[#343434] bg-[#171717] px-4 py-3 md:hidden">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-lg p-1.5 text-[#F5F5F5] outline-none hover:bg-[#303030]"
+            >
+              <PanelLeft className="h-5 w-5" />
+            </button>
+            <span className="font-serif text-lg text-[#F5F5F5]">Claude</span>
+            <div className="w-8" />
+          </div>
+        )}
       {activeView === "projects" ? (
         <ProjectsView
           projects={projects}
@@ -1420,14 +1445,14 @@ export default function Home() {
               {!sidebarOpen && (
                 <button
                   onClick={() => setSidebarOpen(true)}
-                  className="rounded-lg p-1.5 text-[#A0A0A0] hover:bg-[#454545] hover:text-[#F5F5F5]"
+                  className="rounded-lg p-1.5 text-[#F5F5F5] md:text-[#A0A0A0] hover:bg-[#454545] hover:text-[#F5F5F5]"
                 >
                   <PanelLeft className="h-5 w-5" />
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-3 py-1 text-xs text-[#A0A0A0]">
+            <div className="hidden items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-3 py-1 text-xs text-[#A0A0A0] md:flex">
               <span>Free plan</span>
               <span>·</span>
               <button
@@ -1486,14 +1511,41 @@ export default function Home() {
           )}
 
           {messages.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-4 pb-16">
-              <div className="mb-7 flex items-center gap-3">
-                <ClaudeLogo className="h-9 w-9" />
-                <h1 className="font-serif text-[36px] font-normal tracking-tight text-[#F5F5F5]">
-                  {incognito
-                    ? "You're incognito"
-                    : `${timeGreeting}, ${displayName}`}
-                </h1>
+            <div className="flex flex-1 flex-col items-center justify-between px-4 pb-4 pt-10 md:justify-center md:pb-16 md:pt-0">
+              <div className="my-auto flex flex-col items-center text-center md:my-0 md:mb-7">
+                {incognito ? (
+                  <div className="flex flex-col items-center gap-3 md:flex-row">
+                    <Ghost className="h-10 w-10 text-[#F5F5F5] md:hidden" />
+                    <ClaudeLogo className="hidden h-9 w-9 md:block" />
+                    <h1 className="hidden font-serif text-[36px] font-normal tracking-tight text-[#F5F5F5] md:block">
+                      You&apos;re incognito
+                    </h1>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col items-center gap-3 md:flex-row">
+                      <ClaudeLogo className="h-10 w-10 md:h-9 md:w-9" />
+                      <h1 className="font-serif text-[28px] font-normal tracking-tight text-[#F5F5F5] md:text-[36px]">
+                        <span className="md:hidden">
+                          {timeGreeting.replace("Good ", "")} thoughts
+                        </span>
+                        <span className="hidden md:inline">
+                          {timeGreeting}, {displayName}
+                        </span>
+                      </h1>
+                    </div>
+                    <div className="mt-3 flex items-center gap-1.5 rounded-full border border-[#343434] bg-[#202020] px-3.5 py-1 text-xs text-[#A0A0A0] md:hidden">
+                      <span>Free plan</span>
+                      <span>·</span>
+                      <button
+                        onClick={() => setActiveView("pricing")}
+                        className="font-medium text-[#F5F5F5]"
+                      >
+                        Upgrade
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="w-full max-w-[660px]">
@@ -2299,6 +2351,7 @@ export default function Home() {
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={loadConversations}
       />
+      </div>
 
       {onboardingOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">

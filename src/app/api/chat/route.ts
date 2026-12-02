@@ -18,6 +18,88 @@ function getGeminiKeys(): string[] {
   return multi;
 }
 
+function getGroqKeys(): string[] {
+  return (process.env.GROQ_API_KEYS || "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+}
+
+async function handleGroqStream(params: {
+  apiKeys: string[];
+  fullSystemPrompt: string;
+  messages: IncomingMessage[];
+  send: (payload: Record<string, unknown>) => void;
+}) {
+  const { apiKeys, fullSystemPrompt, messages, send } = params;
+  const groqMessages = [
+    { role: "system", content: fullSystemPrompt },
+    ...messages.map((m) => ({
+      role: m.role,
+      content: m.content || " ",
+    })),
+  ];
+
+  let res: Response | null = null;
+  let lastErr = "";
+  for (const key of apiKeys) {
+    const attempt = await fetch(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model: "llama-3.3-70b-versatile",
+          messages: groqMessages,
+          stream: true,
+          max_tokens: 4096,
+        }),
+      }
+    );
+    if (attempt.ok) {
+      res = attempt;
+      break;
+    }
+    lastErr = await attempt.text();
+  }
+
+  if (!res) {
+    throw new Error(`Groq API error: ${lastErr}`);
+  }
+
+  const reader = res.body?.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  if (reader) {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const jsonStr = line.slice(6).trim();
+        if (!jsonStr || jsonStr === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(jsonStr);
+          const delta = parsed?.choices?.[0]?.delta?.content;
+          if (typeof delta === "string" && delta.length > 0) {
+            send({ type: "text", text: delta });
+          }
+        } catch {
+          // ignore partial chunks
+        }
+      }
+    }
+  }
+}
+
 function extractYouTubeUrls(text: string): string[] {
   const regex =
     /https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=([\w-]+)|youtu\.be\/([\w-]+)|youtube\.com\/shorts\/([\w-]+))[^\s]*/gi;
@@ -348,8 +430,9 @@ async function handleGeminiStream(params: {
 export async function POST(req: NextRequest) {
   const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
   const geminiKeys = getGeminiKeys();
+  const groqKeys = getGroqKeys();
 
-  if (!anthropicKey && geminiKeys.length === 0) {
+  if (!anthropicKey && geminiKeys.length === 0 && groqKeys.length === 0) {
     return new Response(
       JSON.stringify({
         error:
@@ -602,25 +685,28 @@ export async function POST(req: NextRequest) {
               send,
             });
           } catch (streamErr) {
-            const msg =
-              streamErr instanceof Error ? streamErr.message : "";
-            if (msg === "STREAM_STALL" || msg.includes("network") || msg.includes("fetch")) {
+            if (groqKeys.length > 0) {
               send({
                 type: "status",
-                status: "Connection interrupted — reconnecting...",
+                status: "Switching to fast backup model...",
               });
-              await handleGeminiStream({
-                apiKeys: geminiKeys,
-                model,
+              await handleGroqStream({
+                apiKeys: groqKeys,
                 fullSystemPrompt,
                 messages,
-                webSearch,
                 send,
               });
             } else {
               throw streamErr;
             }
           }
+        } else if (groqKeys.length > 0) {
+          await handleGroqStream({
+            apiKeys: groqKeys,
+            fullSystemPrompt,
+            messages,
+            send,
+          });
         }
 
         send({ type: "done" });
