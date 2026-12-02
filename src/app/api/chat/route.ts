@@ -569,6 +569,11 @@ export async function POST(req: NextRequest) {
   if (enabledPlugins.seo_writer) activeSkills.push("Include SEO-friendly headings, keywords, and meta descriptions for content requests.");
   if (enabledPlugins.resume_pro) activeSkills.push("Format resumes, cover letters, and freelance proposals professionally.");
   if (enabledPlugins.study_tutor) activeSkills.push("Explain math and study topics step-by-step clearly.");
+  if (enabledPlugins.ui_21st !== false) activeSkills.push("21st.dev UI Skill: Build ultra-modern Tailwind/React/Shadcn UI with bento grids, smooth hover states, and clean spacing.");
+  if (enabledPlugins.graphify !== false) activeSkills.push("Graphify Skill: When diagrams or architectures are helpful, generate clean interactive SVG/HTML visual flowcharts.");
+  if (enabledPlugins.compound_eng !== false) activeSkills.push("Compound Engineering Skill: Use modular clean architecture, edge-case guards, and zero code duplication.");
+  if (enabledPlugins.playwright_qa !== false) activeSkills.push("Playwright QA Skill: Provide reliable Playwright end-to-end test scripts with clean locators when testing is requested.");
+  if (enabledPlugins.gamedev_3d !== false) activeSkills.push("GameDev 3D Skill: Expert in Godot (GDScript), Unity (C#), Unreal (C++), Terrain 3D, Jolt Physics, Ozz Animation, Recast Navigation, and MeshOptimizer, plus playable Three.js browser demos.");
   const skillInstruction =
     activeSkills.length > 0
       ? `\n\nActive Skills:\n- ${activeSkills.join("\n- ")}`
