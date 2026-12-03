@@ -894,7 +894,7 @@ export default function Home() {
 
   return (
     <div
-      className={`flex h-screen w-full overflow-hidden ${
+      className={`flex h-dvh w-full overflow-hidden ${
         incognito
           ? "flex-col bg-[#F5F5F5] text-[#171717]"
           : "bg-[#171717] text-[#F5F5F5]"
@@ -1391,7 +1391,7 @@ export default function Home() {
       )}
 
       {/* Main Content Switcher */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Mobile Top Bar for non-chat views */}
         {activeView !== "chat" && (
           <div className="flex items-center justify-between border-b border-[#343434] bg-[#171717] px-4 py-3 md:hidden">
@@ -1434,13 +1434,13 @@ export default function Home() {
         <PricingView onBack={() => setActiveView("chat")} />
       ) : (
         <main
-          className={`flex min-w-0 flex-1 flex-col bg-[#171717] text-[#F5F5F5] ${
-            incognito ? "mx-1.5 mb-1.5 overflow-hidden rounded-2xl" : ""
+          className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#171717] text-[#F5F5F5] ${
+            incognito ? "mx-1.5 mb-1.5 rounded-2xl" : ""
           }`}
         >
           {/* Top Floating Header */}
           {!incognito && (
-          <header className="flex items-center justify-between px-4 py-3">
+          <header className="flex shrink-0 items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">
               {!sidebarOpen && (
                 <button
