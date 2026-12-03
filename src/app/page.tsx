@@ -21,6 +21,7 @@ import { PluginsView } from "@/components/PluginsView";
 import { PricingView } from "@/components/PricingView";
 import { ProjectsView } from "@/components/ProjectsView";
 import { ProjectItem, SearchModal } from "@/components/SearchModal";
+import { SettingsModal } from "@/components/SettingsModal";
 import {
   Archive,
   ArrowUp,
@@ -153,6 +154,7 @@ export default function Home() {
   const [incognito, setIncognito] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState("");
   const [showSystemPrompt, setShowSystemPrompt] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamSeconds, setStreamSeconds] = useState(0);
@@ -1222,8 +1224,7 @@ export default function Home() {
                   </div>
                   <button
                     onClick={() => {
-                      setShowSystemPrompt(true);
-                      setActiveView("chat");
+                      setSettingsOpen(true);
                       setUserMenuOpen(false);
                     }}
                     className="flex w-full items-center justify-between rounded-lg px-3 py-2 outline-none hover:bg-[#454545]"
@@ -2404,6 +2405,19 @@ export default function Home() {
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={loadConversations}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        userEmail={userEmail}
+        customName={customName || ""}
+        onChangeName={(name) => setCustomName(name || null)}
+        systemPrompt={systemPrompt}
+        onChangeSystemPrompt={setSystemPrompt}
+        guestMsgCount={guestMsgCount}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSignOut={handleSignOut}
       />
       </div>
 
