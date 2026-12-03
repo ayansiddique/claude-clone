@@ -1999,6 +1999,26 @@ export default function Home() {
                   </div>
                 </div>
 
+                {!userEmail && guestMsgCount >= 3 && (
+                  <div className="mt-4 rounded-2xl border border-[#414141] bg-[#202020] p-4 text-sm text-[#F5F5F5]">
+                    <p className="font-medium text-[#F5F5F5]">
+                      Guest limit poori ho gayi (3/3 messages)
+                    </p>
+                    <p className="mt-1 text-xs text-[#A0A0A0]">
+                      Aage chat jaari rakhne ke liye ab login karna hoga.
+                    </p>
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => setAuthModalOpen(true)}
+                        className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
+                      >
+                        Log in / Sign up
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {incognito ? (
                   <p className="mt-4 text-center text-xs text-[#A0A0A0]">
                     Incognito chats stay out of your history and search, and
