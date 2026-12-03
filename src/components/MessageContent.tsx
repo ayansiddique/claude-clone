@@ -476,9 +476,18 @@ function VideoDownloaderCard({ url }: { url: string }) {
       )}
 
       {status === "error" && errorMsg && (
-        <p className="mt-2.5 rounded-lg bg-red-500/10 px-3 py-2 text-[11px] text-red-400">
-          {errorMsg}
-        </p>
+        <div className="mt-2.5 flex flex-col gap-2 rounded-lg bg-red-500/10 px-3 py-2.5 text-[11px] text-red-300 sm:flex-row sm:items-center sm:justify-between">
+          <span>{errorMsg}</span>
+          <a
+            href={`https://cobalt.tools/?u=${encodeURIComponent(url)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-[#D97757] px-3 py-1.5 font-medium text-white hover:bg-[#c56849]"
+          >
+            <Download className="h-3 w-3" />
+            Download via Cobalt
+          </a>
+        </div>
       )}
     </div>
   );
