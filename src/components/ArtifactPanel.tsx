@@ -6,10 +6,11 @@ import { Check, Code2, Copy, Download, ExternalLink, Eye, X } from "lucide-react
 
 type Props = {
   artifact: ArtifactItem | null;
+  isStreaming?: boolean;
   onClose: () => void;
 };
 
-export function ArtifactPanel({ artifact, onClose }: Props) {
+export function ArtifactPanel({ artifact, isStreaming = false, onClose }: Props) {
   const [tab, setTab] = useState<"preview" | "code">("preview");
   const [copied, setCopied] = useState(false);
 
@@ -57,8 +58,14 @@ export function ArtifactPanel({ artifact, onClose }: Props) {
           <h3 className="truncate text-sm font-semibold text-[#F5F5F5]">
             {artifact.title}
           </h3>
-          <p className="text-xs text-[#A0A0A0]">
-            {artifact.type.toUpperCase()} Artifact
+          <p className="flex items-center gap-2 text-xs text-[#A0A0A0]">
+            <span>{artifact.type.toUpperCase()} Artifact</span>
+            {isStreaming && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#D97757]/15 px-2 py-0.5 text-[10px] font-medium text-[#D97757]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#D97757]" />
+                Building...
+              </span>
+            )}
           </p>
         </div>
 
@@ -131,7 +138,7 @@ export function ArtifactPanel({ artifact, onClose }: Props) {
       </div>
 
       <div className="flex-1 overflow-auto">
-        {canPreview && tab === "preview" ? (
+        {canPreview && tab === "preview" && !isStreaming ? (
           <iframe
             title={artifact.title}
             srcDoc={srcDoc}

@@ -93,7 +93,32 @@ function splitArtifacts(raw: string): Segment[] {
   }
 
   if (lastIndex < raw.length) {
-    segments.push({ kind: "markdown", text: raw.slice(lastIndex) });
+    const remaining = raw.slice(lastIndex);
+    const unclosedArt = remaining.match(
+      /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*)$/i
+    );
+    if (unclosedArt && unclosedArt.index !== undefined) {
+      const before = remaining.slice(0, unclosedArt.index);
+      if (before.trim()) {
+        segments.push({ kind: "markdown", text: before });
+      }
+      const title = unclosedArt[1] || "Interactive Artifact";
+      const rawType = (unclosedArt[2] || "html").toLowerCase();
+      const type: ArtifactItem["type"] =
+        rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
+      segments.push({
+        kind: "artifact",
+        artifact: {
+          id: `art-streaming-${idx++}`,
+          title,
+          type,
+          language: unclosedArt[3] || type,
+          content: unclosedArt[4],
+        },
+      });
+    } else {
+      segments.push({ kind: "markdown", text: remaining });
+    }
   }
 
   return segments;

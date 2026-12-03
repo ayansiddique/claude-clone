@@ -799,6 +799,25 @@ export default function Home() {
                   m.id === assistantId ? { ...m, content: accumulatedText } : m
                 )
               );
+
+              const liveArtMatch = accumulatedText.match(
+                /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)(?:<\/artifact>|$)/i
+              );
+              if (liveArtMatch) {
+                const liveType =
+                  liveArtMatch[2] === "svg"
+                    ? "svg"
+                    : liveArtMatch[2] === "html"
+                      ? "html"
+                      : "code";
+                setActiveArtifact({
+                  id: `art-live-${assistantId}`,
+                  title: liveArtMatch[1] || "Building Artifact...",
+                  type: liveType,
+                  language: liveArtMatch[3] || liveType,
+                  content: liveArtMatch[4],
+                });
+              }
             } else if (event.type === "status") {
               setStatusText(event.status);
             } else if (event.type === "sources") {
@@ -2368,12 +2387,6 @@ export default function Home() {
         </main>
       )}
 
-      {/* Right Artifacts Panel */}
-      <ArtifactPanel
-        artifact={activeArtifact}
-        onClose={() => setActiveArtifact(null)}
-      />
-
       {/* Search Command Palette */}
       <SearchModal
         open={searchModalOpen}
@@ -2393,6 +2406,13 @@ export default function Home() {
         onAuthSuccess={loadConversations}
       />
       </div>
+
+      {/* Right Artifacts Panel */}
+      <ArtifactPanel
+        artifact={activeArtifact}
+        isStreaming={isStreaming}
+        onClose={() => setActiveArtifact(null)}
+      />
 
       {onboardingOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
