@@ -155,6 +155,9 @@ export default function Home() {
   const [systemPrompt, setSystemPrompt] = useState("");
   const [showSystemPrompt, setShowSystemPrompt] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<
+    "account" | "billing" | "your_claude" | "capabilities" | "usage" | "api_keys"
+  >("account");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamSeconds, setStreamSeconds] = useState(0);
@@ -1453,7 +1456,13 @@ export default function Home() {
           onNewChat={handleNewChat}
         />
       ) : activeView === "pricing" ? (
-        <PricingView onBack={() => setActiveView("chat")} />
+        <PricingView
+          onBack={() => setActiveView("chat")}
+          onOpenSettingsKeys={() => {
+            setSettingsTab("api_keys");
+            setSettingsOpen(true);
+          }}
+        />
       ) : (
         <main
           className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#171717] text-[#F5F5F5] ${
@@ -2409,7 +2418,11 @@ export default function Home() {
 
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        initialTab={settingsTab}
+        onClose={() => {
+          setSettingsOpen(false);
+          setSettingsTab("account");
+        }}
         userEmail={userEmail}
         customName={customName || ""}
         onChangeName={(name) => setCustomName(name || null)}
@@ -2418,6 +2431,8 @@ export default function Home() {
         guestMsgCount={guestMsgCount}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSignOut={handleSignOut}
+        onOpenPricing={() => setActiveView("pricing")}
+        onOpenPlugins={() => setActiveView("plugins")}
       />
       </div>
 

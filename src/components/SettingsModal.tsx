@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3, KeyRound, Sliders, User, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  BarChart3,
+  Briefcase,
+  Check,
+  Code2,
+  Copy,
+  CreditCard,
+  KeyRound,
+  Plug,
+  Search,
+  Sparkles,
+  User,
+  X,
+} from "lucide-react";
 
 type UsageStats = {
   signedIn: boolean;
@@ -14,8 +28,17 @@ type UsageStats = {
   storageLimitBytes: number;
 };
 
+type SettingsTab =
+  | "account"
+  | "billing"
+  | "your_claude"
+  | "capabilities"
+  | "usage"
+  | "api_keys";
+
 type Props = {
   open: boolean;
+  initialTab?: SettingsTab;
   onClose: () => void;
   userEmail: string | null;
   customName: string;
@@ -25,10 +48,22 @@ type Props = {
   guestMsgCount: number;
   onOpenAuth: () => void;
   onSignOut: () => void;
+  onOpenPricing: () => void;
+  onOpenPlugins: () => void;
 };
+
+const WORK_ROLES = [
+  "Software engineer",
+  "Designer & Creator",
+  "Student / Researcher",
+  "Game Developer",
+  "Founder / Business",
+  "Other",
+];
 
 export function SettingsModal({
   open,
+  initialTab = "account",
   onClose,
   userEmail,
   customName,
@@ -38,18 +73,30 @@ export function SettingsModal({
   guestMsgCount,
   onOpenAuth,
   onSignOut,
+  onOpenPricing,
+  onOpenPlugins,
 }: Props) {
-  const [tab, setTab] = useState<"general" | "usage" | "account">("general");
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [searchQuery, setSearchQuery] = useState("");
   const [nameDraft, setNameDraft] = useState(customName);
+  const [workRole, setWorkRole] = useState("Software engineer");
   const [promptDraft, setPromptDraft] = useState(systemPrompt);
   const [byokKey, setByokKey] = useState("");
+  const [voiceLang, setVoiceLang] = useState("English");
+  const [voiceSpeed, setVoiceSpeed] = useState("Normal");
+  const [autoSwitchModel, setAutoSwitchModel] = useState(true);
+  const [copiedOrg, setCopiedOrg] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [stats, setStats] = useState<UsageStats | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setTab(initialTab);
     setNameDraft(customName);
     setPromptDraft(systemPrompt);
+    setWorkRole(
+      localStorage.getItem("claude_work_role") || "Software engineer"
+    );
     setByokKey(localStorage.getItem("claude_byok_key") || "");
     setSavedNotice(null);
 
@@ -59,11 +106,16 @@ export function SettingsModal({
         if (data) setStats(data);
       })
       .catch(() => {});
-  }, [open, customName, systemPrompt]);
+  }, [open, initialTab, customName, systemPrompt]);
 
   if (!open) return null;
 
-  const handleSaveGeneral = () => {
+  const flashNotice = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 2200);
+  };
+
+  const handleSaveAccount = () => {
     const cleanName = nameDraft.trim();
     onChangeName(cleanName);
     if (cleanName) {
@@ -71,9 +123,13 @@ export function SettingsModal({
     } else {
       localStorage.removeItem("claude_user_name");
     }
+    localStorage.setItem("claude_work_role", workRole);
+    flashNotice("Profile updated.");
+  };
+
+  const handleSaveInstructions = () => {
     onChangeSystemPrompt(promptDraft);
-    setSavedNotice("Settings saved.");
-    setTimeout(() => setSavedNotice(null), 2000);
+    flashNotice("Custom instructions saved.");
   };
 
   const handleSaveKey = () => {
@@ -83,9 +139,12 @@ export function SettingsModal({
     } else {
       localStorage.removeItem("claude_byok_key");
     }
-    setSavedNotice("API key preference updated.");
-    setTimeout(() => setSavedNotice(null), 2000);
+    flashNotice("API key preference saved.");
   };
+
+  const orgId = userEmail
+    ? `org-${userEmail.split("@")[0].replace(/[^a-z0-9]/gi, "").slice(0, 8)}-free`
+    : "guest-session-local";
 
   const msgUsed = userEmail ? stats?.messagesUsed ?? 0 : guestMsgCount;
   const msgLimit = userEmail ? stats?.messagesLimit ?? 17 : 3;
@@ -97,129 +156,403 @@ export function SettingsModal({
     (stats?.storageLimitBytes ?? 150 * 1024 * 1024) / (1024 * 1024)
   );
 
+  const navItems: Array<{ id: SettingsTab; label: string; icon: typeof User }> =
+    [
+      { id: "account", label: "Account", icon: User },
+      { id: "billing", label: "Billing", icon: CreditCard },
+      { id: "your_claude", label: "Your Claude", icon: Sparkles },
+      { id: "capabilities", label: "Capabilities", icon: Briefcase },
+      { id: "usage", label: "Usage & Storage", icon: BarChart3 },
+    ];
+
+  const filteredNav = navItems.filter((item) =>
+    item.label.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
+
+  const displayInitial = (nameDraft || userEmail || "G")[0].toUpperCase();
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       onClick={onClose}
     >
       <div
-        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#414141] bg-[#202020] text-[#F5F5F5] shadow-2xl md:h-[480px] md:flex-row"
+        className="flex h-[560px] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#343434] bg-[#202020] text-[#F5F5F5] shadow-2xl md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Left Nav */}
-        <div className="flex shrink-0 flex-row gap-1 border-b border-[#343434] bg-[#171717] p-3 md:w-48 md:flex-col md:border-b-0 md:border-r">
-          <div className="hidden px-2.5 pb-2 text-xs font-semibold tracking-wide text-[#A0A0A0] uppercase md:block">
-            Settings
-          </div>
-          <button
-            type="button"
-            onClick={() => setTab("general")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium outline-none transition ${
-              tab === "general"
-                ? "bg-[#303030] text-[#F5F5F5]"
-                : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
-            }`}
-          >
-            <Sliders className="h-4 w-4" />
-            General
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("usage")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium outline-none transition ${
-              tab === "usage"
-                ? "bg-[#303030] text-[#F5F5F5]"
-                : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
-            }`}
-          >
-            <BarChart3 className="h-4 w-4" />
-            Usage & Storage
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("account")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium outline-none transition ${
-              tab === "account"
-                ? "bg-[#303030] text-[#F5F5F5]"
-                : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
-            }`}
-          >
-            <User className="h-4 w-4" />
-            Account & Keys
-          </button>
-        </div>
-
-        {/* Right Panel */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center justify-between border-b border-[#343434] px-5 py-3.5">
-            <h2 className="text-sm font-semibold text-[#F5F5F5]">
-              {tab === "general"
-                ? "General & Custom Instructions"
-                : tab === "usage"
-                  ? "Daily Usage & Cloud Storage"
-                  : "Account & API Keys"}
-            </h2>
+        {/* Left Sidebar (matching Claude Settings) */}
+        <div className="flex shrink-0 flex-col border-b border-[#343434] bg-[#171717] p-3 md:w-56 md:border-b-0 md:border-r">
+          <div className="mb-2 flex items-center justify-between px-1.5">
+            <span className="text-sm font-semibold text-[#F5F5F5]">
+              Settings
+            </span>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1 text-[#A0A0A0] outline-none hover:bg-[#383838] hover:text-[#F5F5F5]"
+              className="rounded-lg p-1 text-[#A0A0A0] hover:bg-[#303030] hover:text-[#F5F5F5] md:hidden"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 text-sm">
-            {tab === "general" && (
-              <div className="space-y-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#A0A0A0]">
+          <div className="relative mb-3 hidden md:block">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-[#A0A0A0]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search"
+              className="w-full rounded-lg border border-[#343434] bg-[#202020] py-1.5 pr-2.5 pl-8 text-xs text-[#F5F5F5] placeholder-[#A0A0A0] outline-none focus:border-[#454545]"
+            />
+          </div>
+
+          <div className="flex flex-row gap-1 overflow-x-auto md:flex-1 md:flex-col">
+            {filteredNav.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium outline-none transition ${
+                    tab === item.id
+                      ? "bg-[#303030] text-[#F5F5F5]"
+                      : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+
+            <div className="my-2 hidden h-px bg-[#343434] md:block" />
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenPlugins();
+              }}
+              className="hidden items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[#A0A0A0] outline-none transition hover:bg-[#262626] hover:text-[#F5F5F5] md:flex"
+            >
+              <Plug className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+              <span>Plugins</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenPricing();
+              }}
+              className="hidden items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[#A0A0A0] outline-none transition hover:bg-[#262626] hover:text-[#F5F5F5] md:flex"
+            >
+              <Code2 className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+              <span>Code &amp; Plans</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setTab("api_keys")}
+            className={`mt-2 hidden items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium outline-none transition md:flex ${
+              tab === "api_keys"
+                ? "bg-[#303030] text-[#F5F5F5]"
+                : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <KeyRound className="h-3.5 w-3.5" />
+              API keys
+            </span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Right Content Area */}
+        <div className="flex min-w-0 flex-1 flex-col bg-[#202020]">
+          <div className="flex items-center justify-between border-b border-[#343434] px-6 py-3.5">
+            <h2 className="text-sm font-semibold text-[#F5F5F5]">
+              {tab === "account"
+                ? "Profile"
+                : tab === "billing"
+                  ? "Billing & Plan"
+                  : tab === "your_claude"
+                    ? "Your Claude"
+                    : tab === "capabilities"
+                      ? "Capabilities"
+                      : tab === "usage"
+                        ? "Usage & Storage"
+                        : "API Keys (BYOK)"}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              className="hidden rounded-lg p-1 text-[#A0A0A0] outline-none hover:bg-[#383838] hover:text-[#F5F5F5] md:block"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-6 py-5 text-sm">
+            {tab === "account" && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-medium text-[#F5F5F5]">
+                      Profile photo
+                    </div>
+                    <div className="text-[11px] text-[#A0A0A0]">
+                      Synced from your active account
+                    </div>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#6D5DF6] text-sm font-semibold text-white">
+                    {displayInitial}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <label className="text-xs text-[#F5F5F5]">
                     What should Claude call you?
                   </label>
                   <input
                     type="text"
                     value={nameDraft}
                     onChange={(e) => setNameDraft(e.target.value)}
-                    placeholder="Your name"
-                    className="w-full rounded-xl border border-[#414141] bg-[#171717] px-3.5 py-2 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                    placeholder="Enter your name"
+                    className="w-full rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757] sm:w-64"
                   />
                 </div>
 
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label className="text-xs font-medium text-[#A0A0A0]">
-                      Custom Instructions (System Prompt)
-                    </label>
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <label className="text-xs text-[#F5F5F5]">
+                    What best describes your work?
+                  </label>
+                  <select
+                    value={workRole}
+                    onChange={(e) => setWorkRole(e.target.value)}
+                    className="w-full rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757] sm:w-64"
+                  >
+                    {WORK_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-xs text-[#F5F5F5]">
+                    Organization ID
+                  </span>
+                  <div className="flex items-center gap-2 text-xs text-[#A0A0A0]">
+                    <span className="font-mono">{orgId}</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPromptDraft(
-                          "Always respond in clear Roman Urdu / English mix."
-                        )
-                      }
-                      className="text-[11px] text-[#D97757] hover:underline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(orgId);
+                        setCopiedOrg(true);
+                        setTimeout(() => setCopiedOrg(false), 1500);
+                      }}
+                      className="rounded p-1 hover:bg-[#303030] hover:text-[#F5F5F5]"
                     >
-                      Roman Urdu preset
+                      {copiedOrg ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
                     </button>
                   </div>
-                  <textarea
-                    rows={5}
-                    value={promptDraft}
-                    onChange={(e) => setPromptDraft(e.target.value)}
-                    placeholder="e.g. Keep answers concise, write clean TypeScript, or reply in Roman Urdu..."
-                    className="w-full resize-none rounded-xl border border-[#414141] bg-[#171717] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                  />
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center justify-between border-t border-[#343434] pt-4">
+                  <div>
+                    <div className="text-xs font-medium text-[#F5F5F5]">
+                      Session
+                    </div>
+                    <div className="text-[11px] text-[#A0A0A0]">
+                      {userEmail || "Guest mode (not signed in)"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSaveAccount}
+                      className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
+                    >
+                      Save
+                    </button>
+                    {userEmail ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSignOut();
+                          onClose();
+                        }}
+                        className="rounded-lg border border-[#414141] bg-[#171717] px-3.5 py-1.5 text-xs font-medium text-[#F5F5F5] hover:bg-[#303030]"
+                      >
+                        Log out
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenAuth();
+                        }}
+                        className="rounded-lg border border-[#414141] bg-[#171717] px-3.5 py-1.5 text-xs font-medium text-[#F5F5F5] hover:bg-[#303030]"
+                      >
+                        Log in
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {savedNotice && (
+                  <p className="text-xs text-emerald-400">{savedNotice}</p>
+                )}
+              </div>
+            )}
+
+            {tab === "billing" && (
+              <div className="space-y-5">
+                <div className="flex items-center justify-between rounded-xl border border-[#343434] bg-[#171717] p-4">
+                  <div>
+                    <div className="text-sm font-semibold text-[#F5F5F5]">
+                      Free plan
+                    </div>
+                    <div className="text-xs text-[#A0A0A0]">
+                      17 messages/day · 5 HD images/day · 150 MB storage
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPricing();
+                    }}
+                    className="rounded-lg bg-[#F5F5F5] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-white"
+                  >
+                    Upgrade plan
+                  </button>
+                </div>
+
+                <ul className="space-y-2.5 text-xs text-[#A0A0A0]">
+                  {[
+                    "Chat on web & mobile responsive interface",
+                    "Generate studio-grade 16:9 & 1:1 images with FLUX & Lucid Origin",
+                    "Write, edit, and preview live HTML & SVG Artifacts",
+                    "Built-in Web Search & YouTube video analysis",
+                    "18+ built-in Skills (21st.dev, Graphify, Playwright, GameDev 3D)",
+                    "150 MB free cloud chat & artifact storage",
+                  ].map((item) => (
+                    <li key={item} className="flex items-center gap-2.5">
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#D97757]" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="border-t border-[#343434] pt-4">
+                  <div className="text-xs font-medium text-[#F5F5F5]">
+                    Invoices
+                  </div>
+                  <div className="mt-1 text-xs text-[#A0A0A0]">
+                    No invoices to show.
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === "your_claude" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-[#A0A0A0]">
+                    Custom Instructions (System Prompt)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPromptDraft(
+                        "Always respond in clear Roman Urdu / English mix."
+                      )
+                    }
+                    className="text-[11px] text-[#D97757] hover:underline"
+                  >
+                    Roman Urdu preset
+                  </button>
+                </div>
+                <textarea
+                  rows={7}
+                  value={promptDraft}
+                  onChange={(e) => setPromptDraft(e.target.value)}
+                  placeholder="Tell Claude how you prefer responses (language, tone, coding stack, etc.)..."
+                  className="w-full resize-none rounded-xl border border-[#343434] bg-[#171717] px-3.5 py-2.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+                <div className="flex items-center justify-between">
                   <span className="text-xs text-emerald-400">
                     {savedNotice || ""}
                   </span>
                   <button
                     type="button"
-                    onClick={handleSaveGeneral}
-                    className="rounded-xl bg-[#D97757] px-4 py-2 text-xs font-medium text-white hover:bg-[#c56849]"
+                    onClick={handleSaveInstructions}
+                    className="rounded-lg bg-[#D97757] px-4 py-2 text-xs font-medium text-white hover:bg-[#c56849]"
                   >
-                    Save Changes
+                    Save Instructions
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === "capabilities" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-[#F5F5F5]">
+                    Spoken language
+                  </span>
+                  <select
+                    value={voiceLang}
+                    onChange={(e) => setVoiceLang(e.target.value)}
+                    className="rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none"
+                  >
+                    <option>English</option>
+                    <option>Urdu / Roman Urdu</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-[#F5F5F5]">Voice speed</span>
+                  <select
+                    value={voiceSpeed}
+                    onChange={(e) => setVoiceSpeed(e.target.value)}
+                    className="rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none"
+                  >
+                    <option>Normal</option>
+                    <option>Fast</option>
+                    <option>Calm</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-[#343434] pt-4">
+                  <div>
+                    <div className="text-xs font-medium text-[#F5F5F5]">
+                      Automatic model failover
+                    </div>
+                    <div className="text-[11px] text-[#A0A0A0]">
+                      Automatically switch to backup models when traffic spikes
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAutoSwitchModel((v) => !v)}
+                    className={`h-5 w-9 rounded-full p-0.5 transition ${
+                      autoSwitchModel ? "bg-[#D97757]" : "bg-[#383838]"
+                    }`}
+                  >
+                    <div
+                      className={`h-4 w-4 rounded-full bg-white transition-transform ${
+                        autoSwitchModel ? "translate-x-4" : "translate-x-0"
+                      }`}
+                    />
                   </button>
                 </div>
               </div>
@@ -238,7 +571,7 @@ export function SettingsModal({
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[#303030]">
                     <div
-                      className="h-full rounded-full bg-[#D97757] transition-all"
+                      className="h-full rounded-full bg-[#D97757]"
                       style={{
                         width: `${Math.min(100, (msgUsed / msgLimit) * 100)}%`,
                       }}
@@ -257,7 +590,7 @@ export function SettingsModal({
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[#303030]">
                     <div
-                      className="h-full rounded-full bg-[#D97757] transition-all"
+                      className="h-full rounded-full bg-[#D97757]"
                       style={{
                         width: `${Math.min(100, (imgUsed / imgLimit) * 100)}%`,
                       }}
@@ -268,7 +601,7 @@ export function SettingsModal({
                 <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
                   <div className="mb-1.5 flex items-center justify-between text-xs">
                     <span className="font-medium text-[#F5F5F5]">
-                      Cloud Chat Storage
+                      Cloud Storage (Free Plan)
                     </span>
                     <span className="text-[#A0A0A0]">
                       {userEmail
@@ -278,7 +611,7 @@ export function SettingsModal({
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[#303030]">
                     <div
-                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      className="h-full rounded-full bg-emerald-500"
                       style={{
                         width: `${Math.min(
                           100,
@@ -291,69 +624,31 @@ export function SettingsModal({
               </div>
             )}
 
-            {tab === "account" && (
+            {tab === "api_keys" && (
               <div className="space-y-4">
-                <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
-                  <div className="text-xs text-[#A0A0A0]">Signed in as</div>
-                  <div className="mt-1 text-sm font-medium text-[#F5F5F5]">
-                    {userEmail || "Guest mode (3 free messages, chats not saved)"}
-                  </div>
-                  <div className="mt-3">
-                    {userEmail ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSignOut();
-                          onClose();
-                        }}
-                        className="rounded-lg border border-[#414141] bg-[#262626] px-3.5 py-1.5 text-xs font-medium text-[#F5F5F5] hover:bg-[#383838]"
-                      >
-                        Log out
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenAuth();
-                        }}
-                        className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
-                      >
-                        Log in / Sign up
-                      </button>
-                    )}
-                  </div>
+                <p className="text-xs text-[#A0A0A0]">
+                  Free shared keys are active by default. Add your own Anthropic,
+                  Gemini, or Groq key here for personal BYOK unlimited usage.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={byokKey}
+                    onChange={(e) => setByokKey(e.target.value)}
+                    placeholder="sk-ant-... or AIza... or gsk_..."
+                    className="min-w-0 flex-1 rounded-lg border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveKey}
+                    className="rounded-lg bg-[#D97757] px-4 py-2 text-xs font-medium text-white hover:bg-[#c56849]"
+                  >
+                    Save
+                  </button>
                 </div>
-
-                <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
-                  <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#F5F5F5]">
-                    <KeyRound className="h-3.5 w-3.5 text-[#D97757]" />
-                    Personal API Key (Optional)
-                  </div>
-                  <p className="mb-2.5 text-[11px] text-[#A0A0A0]">
-                    Free shared keys are already active. Save your own key here
-                    for future BYOK unlimited mode.
-                  </p>
-                  <div className="flex gap-2">
-                    <input
-                      type="password"
-                      value={byokKey}
-                      onChange={(e) => setByokKey(e.target.value)}
-                      placeholder="sk-ant-... or AIza... or gsk_..."
-                      className="min-w-0 flex-1 rounded-lg border border-[#414141] bg-[#202020] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSaveKey}
-                      className="rounded-lg bg-[#383838] px-3 py-1.5 text-xs font-medium text-[#F5F5F5] hover:bg-[#454545]"
-                    >
-                      Save
-                    </button>
-                  </div>
-                  {savedNotice && (
-                    <p className="mt-2 text-xs text-emerald-400">{savedNotice}</p>
-                  )}
-                </div>
+                {savedNotice && (
+                  <p className="text-xs text-emerald-400">{savedNotice}</p>
+                )}
               </div>
             )}
           </div>
