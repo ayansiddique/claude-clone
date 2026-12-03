@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getMongoDb } from "@/lib/mongodb";
+import { getUserPlanConfig } from "@/lib/plans";
 
-const DAILY_USER_IMAGE_LIMIT = 5;
 const DAILY_GUEST_IMAGE_LIMIT = 1;
 const memoryImageUsage = new Map<string, number>();
 
@@ -29,7 +29,8 @@ async function checkImageQuota(req: NextRequest): Promise<{
       const { data } = await supabase.auth.getUser();
       if (data?.user?.id) {
         usageKey = `user:${data.user.id}`;
-        limit = DAILY_USER_IMAGE_LIMIT;
+        const plan = await getUserPlanConfig(data.user.email);
+        limit = plan.imagesPerDay;
       }
     }
   } catch {

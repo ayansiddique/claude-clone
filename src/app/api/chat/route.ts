@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest } from "next/server";
 import { getMongoDb } from "@/lib/mongodb";
+import { getUserPlanConfig } from "@/lib/plans";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Attachment, WebSource } from "@/lib/types";
 import { searchWebFree } from "@/lib/web-search";
@@ -642,16 +643,17 @@ export async function POST(req: NextRequest) {
         );
       }
     } else if (db) {
+      const plan = await getUserPlanConfig(authUser.email);
       const today = new Date().toISOString().slice(0, 10);
       const usageCol = db.collection("usage_logs");
       const existing = await usageCol.findOne({
         user_id: authUser.id,
         date: today,
       });
-      if (existing && (existing.count as number) >= DAILY_FREE_LIMIT) {
+      if (existing && (existing.count as number) >= plan.messagesPerDay) {
         return new Response(
           JSON.stringify({
-            error: `Daily free limit reached (${DAILY_FREE_LIMIT} messages/day). Upgrade to Pro or try again tomorrow.`,
+            error: `Daily ${plan.name} limit reached (${plan.messagesPerDay} messages/day). Upgrade to Pro/Ultra or try again tomorrow.`,
           }),
           { status: 429, headers: { "Content-Type": "application/json" } }
         );

@@ -2,7 +2,16 @@
 
 import { useState } from "react";
 import { ArtifactItem } from "@/lib/types";
-import { Check, Code2, Copy, Download, ExternalLink, Eye, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  X,
+} from "lucide-react";
 
 type Props = {
   artifact: ArtifactItem | null;
@@ -52,21 +61,31 @@ export function ArtifactPanel({ artifact, isStreaming = false, onClose }: Props)
       : artifact.content;
 
   return (
-    <aside className="fixed inset-0 z-40 flex h-full w-full flex-col border-l border-[#343434] bg-[#202020] lg:static lg:w-[48%]">
-      <div className="flex items-center justify-between border-b border-[#343434] px-4 py-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-[#F5F5F5]">
-            {artifact.title}
-          </h3>
-          <p className="flex items-center gap-2 text-xs text-[#A0A0A0]">
-            <span>{artifact.type.toUpperCase()} Artifact</span>
-            {isStreaming && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#D97757]/15 px-2 py-0.5 text-[10px] font-medium text-[#D97757]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#D97757]" />
-                Building...
-              </span>
-            )}
-          </p>
+    <aside className="fixed inset-0 z-40 flex h-dvh w-full flex-col border-l border-[#343434] bg-[#202020] lg:static lg:h-full lg:w-[48%]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#343434] px-3 py-2.5 sm:px-4 sm:py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            title="Back to chat"
+            className="shrink-0 rounded-lg p-1.5 text-[#A0A0A0] outline-none hover:bg-[#454545] hover:text-[#F5F5F5] lg:hidden"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold text-[#F5F5F5]">
+              {artifact.title}
+            </h3>
+            <p className="flex items-center gap-2 text-xs text-[#A0A0A0]">
+              <span>{artifact.type.toUpperCase()} Artifact</span>
+              {isStreaming && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#D97757]/15 px-2 py-0.5 text-[10px] font-medium text-[#D97757]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#D97757]" />
+                  Building...
+                </span>
+              )}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">

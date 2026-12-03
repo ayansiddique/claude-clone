@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMongoDb } from "@/lib/mongodb";
+import { getUserPlanConfig } from "@/lib/plans";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 const MAX_USER_STORAGE_BYTES = 150 * 1024 * 1024; // 150 MB per user
@@ -171,14 +172,15 @@ export async function POST(req: NextRequest) {
         Buffer.byteLength(JSON.stringify(attachments || []), "utf8") +
         Buffer.byteLength(JSON.stringify(sources || []), "utf8");
 
+      const plan = await getUserPlanConfig(user?.email);
       const storageCol = db.collection("user_storage");
       const usageDoc = await storageCol.findOne({ owner_id: ownerId });
       const currentBytes = (usageDoc?.bytes_used as number) || 0;
-      if (currentBytes + incomingBytes > MAX_USER_STORAGE_BYTES) {
+      if (currentBytes + incomingBytes > plan.storageBytes) {
+        const limitMb = Math.round(plan.storageBytes / (1024 * 1024));
         return NextResponse.json(
           {
-            error:
-              "Storage limit reached (150 MB). Delete old chats to free space.",
+            error: `Storage limit reached (${limitMb} MB on ${plan.name} plan). Delete old chats or upgrade.`,
           },
           { status: 413 }
         );

@@ -810,7 +810,7 @@ export default function Home() {
               const liveArtMatch = accumulatedText.match(
                 /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)(?:<\/artifact>|$)/i
               );
-              if (liveArtMatch) {
+              if (liveArtMatch && typeof window !== "undefined" && window.innerWidth >= 1024) {
                 const liveType =
                   liveArtMatch[2] === "svg"
                     ? "svg"
@@ -860,7 +860,9 @@ export default function Home() {
           language: artMatch[3] || type,
           content: artMatch[4].trim(),
         };
-        setActiveArtifact(newArt);
+        if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+          setActiveArtifact(newArt);
+        }
         setSavedArtifacts((prev) => {
           const next = [newArt, ...prev];
           localStorage.setItem("claude_artifacts", JSON.stringify(next));

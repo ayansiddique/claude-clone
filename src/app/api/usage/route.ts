@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getMongoDb } from "@/lib/mongodb";
+import { getUserPlanConfig } from "@/lib/plans";
 
-const DAILY_MESSAGE_LIMIT = Number(process.env.DAILY_MESSAGE_LIMIT || "17");
-const DAILY_USER_IMAGE_LIMIT = 5;
 const DAILY_GUEST_IMAGE_LIMIT = 1;
-const MAX_USER_STORAGE_BYTES = 150 * 1024 * 1024;
 
 export async function GET(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
@@ -56,14 +54,18 @@ export async function GET(req: NextRequest) {
     // Return zeroed stats if DB is temporarily unavailable
   }
 
+  const plan = await getUserPlanConfig(email);
+
   return NextResponse.json({
     signedIn: Boolean(userId),
     email,
+    planTier: plan.tier,
+    planName: plan.name,
     messagesUsed,
-    messagesLimit: userId ? DAILY_MESSAGE_LIMIT : 3,
+    messagesLimit: userId ? plan.messagesPerDay : 3,
     imagesUsed,
-    imagesLimit: userId ? DAILY_USER_IMAGE_LIMIT : DAILY_GUEST_IMAGE_LIMIT,
+    imagesLimit: userId ? plan.imagesPerDay : DAILY_GUEST_IMAGE_LIMIT,
     storageUsedBytes,
-    storageLimitBytes: MAX_USER_STORAGE_BYTES,
+    storageLimitBytes: plan.storageBytes,
   });
 }

@@ -21,6 +21,8 @@ import {
 type UsageStats = {
   signedIn: boolean;
   email: string | null;
+  planTier?: "free" | "pro" | "ultra";
+  planName?: string;
   messagesUsed: number;
   messagesLimit: number;
   imagesUsed: number;
@@ -431,10 +433,12 @@ export function SettingsModal({
                 <div className="flex items-center justify-between rounded-xl border border-[#343434] bg-[#171717] p-4">
                   <div>
                     <div className="text-sm font-semibold text-[#F5F5F5]">
-                      Free plan
+                      {stats?.planName || "Free"} plan
                     </div>
                     <div className="text-xs text-[#A0A0A0]">
-                      17 messages/day · 5 HD images/day · 150 MB storage
+                      {stats?.planTier === "ultra"
+                        ? "Unlimited messages · Unlimited HD images · 10 GB storage"
+                        : `${msgLimit} messages/day · ${imgLimit} HD images/day · ${storageLimitMb >= 1024 ? `${Math.round(storageLimitMb / 1024)} GB` : `${storageLimitMb} MB`} storage`}
                     </div>
                   </div>
                   <button
