@@ -7,6 +7,7 @@ export type PlanConfig = {
   name: string;
   messagesPerDay: number;
   imagesPerDay: number;
+  videoDownloadsPerDay: number;
   storageBytes: number;
 };
 
@@ -16,6 +17,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     name: "Free",
     messagesPerDay: Number(process.env.DAILY_MESSAGE_LIMIT || "17"),
     imagesPerDay: 5,
+    videoDownloadsPerDay: 3,
     storageBytes: 150 * 1024 * 1024, // 150 MB
   },
   pro: {
@@ -23,6 +25,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     name: "Pro",
     messagesPerDay: 200,
     imagesPerDay: 50,
+    videoDownloadsPerDay: 30,
     storageBytes: 2 * 1024 * 1024 * 1024, // 2 GB
   },
   ultra: {
@@ -30,6 +33,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     name: "Ultra",
     messagesPerDay: 9999,
     imagesPerDay: 9999,
+    videoDownloadsPerDay: 9999,
     storageBytes: 10 * 1024 * 1024 * 1024, // 10 GB
   },
 };

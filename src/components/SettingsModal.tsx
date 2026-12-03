@@ -27,6 +27,8 @@ type UsageStats = {
   messagesLimit: number;
   imagesUsed: number;
   imagesLimit: number;
+  videosUsed?: number;
+  videosLimit?: number;
   storageUsedBytes: number;
   storageLimitBytes: number;
 };
@@ -162,6 +164,8 @@ export function SettingsModal({
   const msgLimit = userEmail ? stats?.messagesLimit ?? 17 : 3;
   const imgUsed = stats?.imagesUsed ?? 0;
   const imgLimit = userEmail ? stats?.imagesLimit ?? 5 : 1;
+  const vidUsed = stats?.videosUsed ?? 0;
+  const vidLimit = userEmail ? stats?.videosLimit ?? 3 : 1;
   const storageBytes = stats?.storageUsedBytes ?? 0;
   const storageMb = (storageBytes / (1024 * 1024)).toFixed(2);
   const storageLimitMb = Math.round(
@@ -662,6 +666,25 @@ export function SettingsModal({
                       className="h-full rounded-full bg-[#D97757]"
                       style={{
                         width: `${Math.min(100, (imgUsed / imgLimit) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#F5F5F5]">
+                      Daily Video Downloads
+                    </span>
+                    <span className="text-[#A0A0A0]">
+                      {vidUsed} / {vidLimit}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#303030]">
+                    <div
+                      className="h-full rounded-full bg-sky-500"
+                      style={{
+                        width: `${Math.min(100, (vidUsed / vidLimit) * 100)}%`,
                       }}
                     />
                   </div>

@@ -137,6 +137,22 @@ async function fetchVideoMetadata(url: string): Promise<string | null> {
 }
 
 async function fetchWebpageSnippet(url: string): Promise<string | null> {
+  // 1. Try Jina Reader (Agent-Reach style clean markdown extraction, 100% free)
+  try {
+    const jinaRes = await fetch(`https://r.jina.ai/${url}`, {
+      headers: { Accept: "text/plain" },
+      cache: "no-store",
+    });
+    if (jinaRes.ok) {
+      const md = (await jinaRes.text()).trim().slice(0, 2600);
+      if (md.length > 80) {
+        return `Webpage (${url}):\n${md}`;
+      }
+    }
+  } catch {
+    // Fall back to direct HTML fetch
+  }
+
   try {
     const res = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0" },
@@ -290,6 +306,8 @@ When the user asks you to generate, create, or draw an image, photo, thumbnail, 
 - Proper aspect ratio: "16:9" for YouTube thumbnails/banners/wallpapers, "9:16" for mobile/reels/stories, or "1:1" for logos/avatars/posts.
 Include this exact tag:
 <image_gen prompt="ultra-detailed studio visual prompt" aspect="16:9" />
+When the user asks to download a video or audio from YouTube, Instagram, TikTok, Facebook, or X/Twitter and provides a URL, include this exact tag so the user gets an interactive live-progress downloader card right in the chat:
+<video_download url="https://exact-video-url" />
 Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
 <artifact title="Short Descriptive Title" type="html" language="html">
 ...complete standalone HTML/CSS/JS code...

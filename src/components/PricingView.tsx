@@ -148,6 +148,7 @@ export function PricingView({
               {[
                 "17 messages / day (3 for guests)",
                 "5 HD AI images / day (16:9, 9:16, 1:1)",
+                "3 video downloads / day (YT, IG, TikTok, FB)",
                 "150 MB cloud chat & artifact storage",
                 "All 18+ built-in Skills & Plugins",
                 "Built-in Web Search & YouTube Analysis",
@@ -194,6 +195,7 @@ export function PricingView({
               {[
                 "200 messages / day (priority speed)",
                 "50 HD AI images / day (studio quality)",
+                "30 video downloads / day (MP4 & MP3)",
                 "2 GB cloud storage & unlimited projects",
                 "Full Claude Code web workspace",
                 "Custom API & Webhook Connectors",
@@ -235,6 +237,7 @@ export function PricingView({
               {[
                 "Unlimited messages & zero cooldown",
                 "Unlimited HD AI images (16:9 / 9:16 / 1:1)",
+                "Unlimited video downloads (MP4 & MP3)",
                 "10 GB cloud storage & team sharing",
                 "Claude Code + Godot / Unity / Unreal bridge",
                 "Bring Your Own Key (BYOK) multi-provider",

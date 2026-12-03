@@ -4,7 +4,7 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArtifactItem } from "@/lib/types";
-import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Sparkles } from "lucide-react";
 
 type Props = {
   content: string;
@@ -15,6 +15,7 @@ type Segment =
   | { kind: "markdown"; text: string }
   | { kind: "thinking"; text: string }
   | { kind: "image"; prompt: string; aspect?: string }
+  | { kind: "video_download"; url: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -45,7 +46,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -70,13 +71,18 @@ function splitArtifacts(raw: string): Segment[] {
         prompt: match[2].trim(),
         aspect: match[3]?.trim() || "1:1",
       });
+    } else if (match[4] !== undefined) {
+      segments.push({
+        kind: "video_download",
+        url: match[4].trim(),
+      });
     } else {
-      const title = match[4] || "Interactive Artifact";
-      const rawType = (match[5] || "html").toLowerCase();
+      const title = match[5] || "Interactive Artifact";
+      const rawType = (match[6] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[6] || type;
-      const body = match[7].trim();
+      const language = match[7] || type;
+      const body = match[8].trim();
 
       segments.push({
         kind: "artifact",
@@ -274,6 +280,210 @@ function GeneratedImage({
   );
 }
 
+function VideoDownloaderCard({ url }: { url: string }) {
+  const [format, setFormat] = useState<"mp4" | "mp3">("mp4");
+  const [status, setStatus] = useState<
+    "idle" | "resolving" | "downloading" | "done" | "error"
+  >("idle");
+  const [progress, setProgress] = useState(0);
+  const [downloadedMb, setDownloadedMb] = useState("0.0");
+  const [totalMb, setTotalMb] = useState<string | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const platform = /youtube\.com|youtu\.be/i.test(url)
+    ? "YouTube"
+    : /instagram\.com/i.test(url)
+      ? "Instagram"
+      : /tiktok\.com/i.test(url)
+        ? "TikTok"
+        : /facebook\.com|fb\.watch/i.test(url)
+          ? "Facebook"
+          : "Video";
+
+  const handleDownload = async () => {
+    setStatus("resolving");
+    setProgress(5);
+    setErrorMsg(null);
+    setDownloadedMb("0.0");
+    setTotalMb(null);
+
+    try {
+      const res = await fetch("/api/video-download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, format }),
+      });
+      const data = (await res.json()) as {
+        mediaUrl?: string;
+        filename?: string;
+        title?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.mediaUrl) {
+        throw new Error(data.error || "Unable to fetch video link.");
+      }
+
+      if (data.title) setTitle(data.title);
+      setStatus("downloading");
+      setProgress(15);
+
+      const streamRes = await fetch(
+        `/api/video-download?mediaUrl=${encodeURIComponent(
+          data.mediaUrl
+        )}&filename=${encodeURIComponent(data.filename || `video.${format}`)}`
+      );
+
+      if (!streamRes.ok || !streamRes.body) {
+        throw new Error("Failed to stream video file.");
+      }
+
+      const contentLen = Number(streamRes.headers.get("content-length") || "0");
+      if (contentLen > 0) {
+        setTotalMb((contentLen / (1024 * 1024)).toFixed(1));
+      }
+
+      const reader = streamRes.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          received += value.length;
+          setDownloadedMb((received / (1024 * 1024)).toFixed(1));
+          if (contentLen > 0) {
+            setProgress(
+              Math.min(99, Math.max(15, Math.round((received / contentLen) * 100)))
+            );
+          } else {
+            setProgress((p) => Math.min(95, p + 4));
+          }
+        }
+      }
+
+      setProgress(100);
+      setStatus("done");
+
+      const blob = new Blob(chunks as BlobPart[], {
+        type: format === "mp3" ? "audio/mpeg" : "video/mp4",
+      });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = data.filename || `claude-${platform.toLowerCase()}.${format}`;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      setStatus("error");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Download failed. Please retry."
+      );
+    }
+  };
+
+  return (
+    <div className="my-2 rounded-2xl border border-[#343434] bg-[#202020] p-4 font-sans text-xs text-[#F5F5F5]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
+            <Film className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 font-medium text-[#F5F5F5]">
+              <span>{platform} Downloader</span>
+              <span className="rounded bg-[#303030] px-1.5 py-0.5 text-[10px] uppercase text-[#A0A0A0]">
+                {format}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-[#A0A0A0]">
+              {title || url}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-lg border border-[#343434] bg-[#171717] p-0.5 text-[11px]">
+            <button
+              type="button"
+              disabled={status === "resolving" || status === "downloading"}
+              onClick={() => setFormat("mp4")}
+              className={`rounded-md px-2 py-1 font-medium ${
+                format === "mp4"
+                  ? "bg-[#303030] text-[#F5F5F5]"
+                  : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+              }`}
+            >
+              MP4
+            </button>
+            <button
+              type="button"
+              disabled={status === "resolving" || status === "downloading"}
+              onClick={() => setFormat("mp3")}
+              className={`rounded-md px-2 py-1 font-medium ${
+                format === "mp3"
+                  ? "bg-[#303030] text-[#F5F5F5]"
+                  : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+              }`}
+            >
+              MP3
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={status === "resolving" || status === "downloading"}
+            onClick={handleDownload}
+            className="flex items-center gap-1.5 rounded-lg bg-[#D97757] px-3.5 py-1.5 font-medium text-white hover:bg-[#c56849] disabled:opacity-60"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {status === "resolving"
+              ? "Preparing..."
+              : status === "downloading"
+                ? `${progress}%`
+                : status === "done"
+                  ? "Download Again"
+                  : "Download"}
+          </button>
+        </div>
+      </div>
+
+      {(status === "resolving" ||
+        status === "downloading" ||
+        status === "done") && (
+        <div className="mt-3">
+          <div className="mb-1 flex items-center justify-between text-[11px] text-[#A0A0A0]">
+            <span>
+              {status === "resolving"
+                ? "Fetching video stream..."
+                : status === "done"
+                  ? "Download complete!"
+                  : `Downloading... ${downloadedMb} MB${totalMb ? ` / ${totalMb} MB` : ""}`}
+            </span>
+            <span className="font-semibold text-[#F5F5F5]">{progress}%</span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#171717]">
+            <div
+              className={`h-full rounded-full transition-all duration-200 ${
+                status === "done" ? "bg-emerald-500" : "bg-[#D97757]"
+              }`}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {status === "error" && errorMsg && (
+        <p className="mt-2.5 rounded-lg bg-red-500/10 px-3 py-2 text-[11px] text-red-400">
+          {errorMsg}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function MessageContent({ content, onOpenArtifact }: Props) {
   const segments = splitArtifacts(content);
 
@@ -285,6 +495,9 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "image") {
           return <GeneratedImage key={i} prompt={seg.prompt} aspect={seg.aspect} />;
+        }
+        if (seg.kind === "video_download") {
+          return <VideoDownloaderCard key={i} url={seg.url} />;
         }
         if (seg.kind === "artifact") {
           return (
