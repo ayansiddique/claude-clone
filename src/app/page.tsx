@@ -2002,10 +2002,10 @@ export default function Home() {
                 {!userEmail && guestMsgCount >= 3 && (
                   <div className="mt-4 rounded-2xl border border-[#414141] bg-[#202020] p-4 text-sm text-[#F5F5F5]">
                     <p className="font-medium text-[#F5F5F5]">
-                      Guest limit poori ho gayi (3/3 messages)
+                      You&apos;ve reached the 3-message guest limit
                     </p>
                     <p className="mt-1 text-xs text-[#A0A0A0]">
-                      Aage chat jaari rakhne ke liye ab login karna hoga.
+                      Sign in to continue chatting and save your conversation history.
                     </p>
                     <div className="mt-3">
                       <button
@@ -2224,10 +2224,10 @@ export default function Home() {
                   {!userEmail && guestMsgCount >= 3 && !isStreaming && (
                     <div className="rounded-2xl border border-[#414141] bg-[#202020] p-4 text-sm text-[#F5F5F5]">
                       <p className="font-medium text-[#F5F5F5]">
-                        Guest limit poori ho gayi (3/3 messages)
+                        You&apos;ve reached the 3-message guest limit
                       </p>
                       <p className="mt-1 text-xs text-[#A0A0A0]">
-                        Aage chat jaari rakhne ke liye ab login karna hoga.
+                        Sign in to continue chatting and save your conversation history.
                       </p>
                       <div className="mt-3">
                         <button
