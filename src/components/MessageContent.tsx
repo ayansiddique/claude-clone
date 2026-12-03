@@ -14,7 +14,7 @@ type Props = {
 type Segment =
   | { kind: "markdown"; text: string }
   | { kind: "thinking"; text: string }
-  | { kind: "image"; prompt: string }
+  | { kind: "image"; prompt: string; aspect?: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -45,7 +45,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -68,14 +68,15 @@ function splitArtifacts(raw: string): Segment[] {
       segments.push({
         kind: "image",
         prompt: match[2].trim(),
+        aspect: match[3]?.trim() || "1:1",
       });
     } else {
-      const title = match[3] || "Interactive Artifact";
-      const rawType = (match[4] || "html").toLowerCase();
+      const title = match[4] || "Interactive Artifact";
+      const rawType = (match[5] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[5] || type;
-      const body = match[6].trim();
+      const language = match[6] || type;
+      const body = match[7].trim();
 
       segments.push({
         kind: "artifact",
@@ -190,32 +191,58 @@ function CodeBlock({
   );
 }
 
-function GeneratedImage({ prompt }: { prompt: string }) {
+function GeneratedImage({
+  prompt,
+  aspect = "1:1",
+}: {
+  prompt: string;
+  aspect?: string;
+}) {
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const imgUrl = `/api/image?prompt=${encodeURIComponent(prompt)}&v=${attempt}`;
+  const [errMsg, setErrMsg] = useState(
+    "Image server is busy right now. Please try again."
+  );
+  const imgUrl = `/api/image?prompt=${encodeURIComponent(
+    prompt
+  )}&aspect=${encodeURIComponent(aspect)}&v=${attempt}`;
+
+  const handleImgError = async () => {
+    setStatus("error");
+    try {
+      const res = await fetch(imgUrl);
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (data.error) setErrMsg(data.error);
+      }
+    } catch {
+      // Keep default message
+    }
+  };
 
   return (
     <div className="my-2 overflow-hidden rounded-2xl border border-[#343434] bg-[#202020]">
       {status === "loading" && (
         <div className="flex h-64 w-full flex-col items-center justify-center gap-2 bg-[#1B1B1B] font-sans text-xs text-[#A0A0A0]">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#414141] border-t-[#D97757]" />
-          <span>Generating high-quality image...</span>
+          <span>Creating studio-grade image...</span>
         </div>
       )}
       {status === "error" && (
         <div className="flex h-52 w-full flex-col items-center justify-center gap-3 bg-[#1B1B1B] px-4 text-center font-sans text-xs text-[#A0A0A0]">
-          <span>Image server is busy right now (free tier cooldown).</span>
-          <button
-            type="button"
-            onClick={() => {
-              setStatus("loading");
-              setAttempt((a) => a + 1);
-            }}
-            className="rounded-lg bg-[#D97757] px-3.5 py-1.5 font-medium text-white hover:bg-[#c56849]"
-          >
-            Retry Image
-          </button>
+          <span>{errMsg}</span>
+          {!errMsg.toLowerCase().includes("limit reached") && (
+            <button
+              type="button"
+              onClick={() => {
+                setStatus("loading");
+                setAttempt((a) => a + 1);
+              }}
+              className="rounded-lg bg-[#D97757] px-3.5 py-1.5 font-medium text-white hover:bg-[#c56849]"
+            >
+              Retry Image
+            </button>
+          )}
         </div>
       )}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -223,8 +250,8 @@ function GeneratedImage({ prompt }: { prompt: string }) {
         src={imgUrl}
         alt={prompt}
         onLoad={() => setStatus("ready")}
-        onError={() => setStatus("error")}
-        className={`max-h-[420px] w-full object-cover ${
+        onError={handleImgError}
+        className={`max-h-[460px] w-full object-contain bg-[#141414] ${
           status === "ready" ? "block" : "hidden"
         }`}
       />
@@ -257,7 +284,7 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
           return <ThinkingBlock key={i} text={seg.text} />;
         }
         if (seg.kind === "image") {
-          return <GeneratedImage key={i} prompt={seg.prompt} />;
+          return <GeneratedImage key={i} prompt={seg.prompt} aspect={seg.aspect} />;
         }
         if (seg.kind === "artifact") {
           return (

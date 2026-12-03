@@ -1,17 +1,153 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { getMongoDb } from "@/lib/mongodb";
+
+const DAILY_USER_IMAGE_LIMIT = 5;
+const DAILY_GUEST_IMAGE_LIMIT = 1;
+const memoryImageUsage = new Map<string, number>();
+
+function getDimensions(aspect: string | null): { width: number; height: number } {
+  if (aspect === "16:9") return { width: 1280, height: 720 };
+  if (aspect === "9:16") return { width: 720, height: 1280 };
+  return { width: 1024, height: 1024 };
+}
+
+async function checkImageQuota(req: NextRequest): Promise<{
+  allowed: boolean;
+  limit: number;
+  used: number;
+  usageKey: string;
+  today: string;
+}> {
+  const today = new Date().toISOString().slice(0, 10);
+  let usageKey = "";
+  let limit = DAILY_GUEST_IMAGE_LIMIT;
+
+  try {
+    const supabase = await createServerSupabase();
+    if (supabase) {
+      const { data } = await supabase.auth.getUser();
+      if (data?.user?.id) {
+        usageKey = `user:${data.user.id}`;
+        limit = DAILY_USER_IMAGE_LIMIT;
+      }
+    }
+  } catch {
+    // Fall back to guest IP quota
+  }
+
+  if (!usageKey) {
+    const forwarded = req.headers.get("x-forwarded-for");
+    const ip = forwarded ? forwarded.split(",")[0].trim() : "local";
+    usageKey = `guest:${ip}`;
+  }
+
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      const col = db.collection("image_usage_logs");
+      const doc = await col.findOne({ key: usageKey, date: today });
+      const used = (doc?.count as number) || 0;
+      return { allowed: used < limit, limit, used, usageKey, today };
+    }
+  } catch {
+    // Fall back to in-memory counter
+  }
+
+  const memKey = `${usageKey}:${today}`;
+  const used = memoryImageUsage.get(memKey) || 0;
+  return { allowed: used < limit, limit, used, usageKey, today };
+}
+
+async function recordImageUsage(usageKey: string, today: string) {
+  try {
+    const db = await getMongoDb();
+    if (db) {
+      await db.collection("image_usage_logs").updateOne(
+        { key: usageKey, date: today },
+        { $inc: { count: 1 }, $set: { updated_at: new Date().toISOString() } },
+        { upsert: true }
+      );
+      return;
+    }
+  } catch {
+    // Fall back to in-memory counter
+  }
+  const memKey = `${usageKey}:${today}`;
+  memoryImageUsage.set(memKey, (memoryImageUsage.get(memKey) || 0) + 1);
+}
 
 export async function GET(req: NextRequest) {
   const prompt = req.nextUrl.searchParams.get("prompt")?.trim();
+  const aspect = req.nextUrl.searchParams.get("aspect");
   if (!prompt) {
     return NextResponse.json({ error: "Prompt is required" }, { status: 400 });
   }
 
-  // 1. Primary: Cloudflare Workers AI (@cf/black-forest-labs/flux-1-schnell)
-  // 100% free tier (10,000 Neurons/day, no credit card required), 3-6s generation
+  const quota = await checkImageQuota(req);
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: `Daily image limit reached (${quota.used}/${quota.limit}). Sign in or try again tomorrow.`,
+        code: "IMAGE_LIMIT_REACHED",
+      },
+      { status: 429 }
+    );
+  }
+
+  const { width, height } = getDimensions(aspect);
   const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const cfToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
 
+  // 1. Primary: Cloudflare Workers AI (@cf/leonardo/lucid-origin) — true 16:9 / 9:16 / 1:1 in ~4.8s
   if (cfAccountId && cfToken) {
+    try {
+      const lucidRes = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/@cf/leonardo/lucid-origin`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${cfToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ prompt, width, height, num_steps: 20 }),
+        }
+      );
+
+      if (lucidRes.ok) {
+        const contentType = lucidRes.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+          const data = (await lucidRes.json()) as { result?: { image?: string } };
+          if (data.result?.image) {
+            await recordImageUsage(quota.usageKey, quota.today);
+            const bytes = Buffer.from(data.result.image, "base64");
+            return new NextResponse(bytes, {
+              status: 200,
+              headers: {
+                "Content-Type": "image/png",
+                "Cache-Control": "public, max-age=3600",
+                "X-Images-Remaining": String(Math.max(0, quota.limit - quota.used - 1)),
+              },
+            });
+          }
+        } else {
+          await recordImageUsage(quota.usageKey, quota.today);
+          const buf = await lucidRes.arrayBuffer();
+          return new NextResponse(buf, {
+            status: 200,
+            headers: {
+              "Content-Type": contentType || "image/png",
+              "Cache-Control": "public, max-age=3600",
+              "X-Images-Remaining": String(Math.max(0, quota.limit - quota.used - 1)),
+            },
+          });
+        }
+      }
+    } catch {
+      // Fall through to FLUX.1-Schnell
+    }
+
+    // 2. Secondary Cloudflare: @cf/black-forest-labs/flux-1-schnell (8 steps for sharp details)
     try {
       const cfRes = await fetch(
         `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
@@ -21,7 +157,7 @@ export async function GET(req: NextRequest) {
             Authorization: `Bearer ${cfToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ prompt, steps: 4 }),
+          body: JSON.stringify({ prompt, steps: 8 }),
         }
       );
 
@@ -30,71 +166,60 @@ export async function GET(req: NextRequest) {
         if (contentType.includes("application/json")) {
           const data = (await cfRes.json()) as { result?: { image?: string } };
           if (data.result?.image) {
+            await recordImageUsage(quota.usageKey, quota.today);
             const bytes = Buffer.from(data.result.image, "base64");
             return new NextResponse(bytes, {
               status: 200,
               headers: {
                 "Content-Type": "image/png",
                 "Cache-Control": "public, max-age=3600",
+                "X-Images-Remaining": String(Math.max(0, quota.limit - quota.used - 1)),
               },
             });
           }
         } else {
+          await recordImageUsage(quota.usageKey, quota.today);
           const buf = await cfRes.arrayBuffer();
           return new NextResponse(buf, {
             status: 200,
             headers: {
               "Content-Type": contentType || "image/png",
               "Cache-Control": "public, max-age=3600",
+              "X-Images-Remaining": String(Math.max(0, quota.limit - quota.used - 1)),
             },
           });
         }
       }
     } catch {
-      // Fall through to next provider
+      // Fall through to Pollinations
     }
   }
 
-  // 2. Secondary: Pollinations with API Key (fast, no 45s limit)
-  const pollKey = process.env.POLLINATIONS_API_KEY?.trim();
-  if (pollKey) {
-    try {
-      const url = `https://gen.pollinations.ai/image/${encodeURIComponent(
-        prompt
-      )}?model=flux&width=1024&height=1024&nologo=true`;
-      const pRes = await fetch(url, {
-        headers: { Authorization: `Bearer ${pollKey}` },
-      });
-      if (pRes.ok && pRes.headers.get("content-type")?.startsWith("image/")) {
-        const buf = await pRes.arrayBuffer();
-        return new NextResponse(buf, {
-          status: 200,
-          headers: {
-            "Content-Type": pRes.headers.get("content-type") || "image/jpeg",
-            "Cache-Control": "public, max-age=3600",
-          },
-        });
-      }
-    } catch {
-      // Fall through to free public fallback
-    }
-  }
-
-  // 3. Free Public Fallback (Pollinations unauthenticated — never return the error placeholder image)
+  // 3. Pollinations Fallback
   try {
     const seed = Math.floor(Math.random() * 1_000_000);
-    const publicUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
-      prompt
-    )}?model=flux&width=1024&height=1024&nologo=true&seed=${seed}`;
-    const pubRes = await fetch(publicUrl);
+    const pollKey = process.env.POLLINATIONS_API_KEY?.trim();
+    const publicUrl = pollKey
+      ? `https://gen.pollinations.ai/image/${encodeURIComponent(
+          prompt
+        )}?model=flux&width=${width}&height=${height}&nologo=true&seed=${seed}`
+      : `https://image.pollinations.ai/prompt/${encodeURIComponent(
+          prompt
+        )}?model=flux&width=${width}&height=${height}&nologo=true&seed=${seed}`;
+    const pubRes = await fetch(
+      publicUrl,
+      pollKey ? { headers: { Authorization: `Bearer ${pollKey}` } } : undefined
+    );
 
     if (pubRes.ok && pubRes.headers.get("content-type")?.startsWith("image/")) {
+      await recordImageUsage(quota.usageKey, quota.today);
       const buf = await pubRes.arrayBuffer();
       return new NextResponse(buf, {
         status: 200,
         headers: {
           "Content-Type": pubRes.headers.get("content-type") || "image/jpeg",
           "Cache-Control": "public, max-age=3600",
+          "X-Images-Remaining": String(Math.max(0, quota.limit - quota.used - 1)),
         },
       });
     }

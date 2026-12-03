@@ -160,6 +160,14 @@ const PLUGINS: PluginItem[] = [
     icon: "prompt",
   },
   {
+    id: "color_director",
+    name: "Visual & Color Director",
+    description: "Cinematic color grading, pro thumbnails, lighting & composition",
+    author: "Built-in",
+    category: "Skill",
+    icon: "vision",
+  },
+  {
     id: "study_tutor",
     name: "Math & Study Tutor",
     description: "Step-by-step math, science & exam preparation tutor",

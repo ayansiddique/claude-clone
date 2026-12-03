@@ -155,8 +155,13 @@ type IncomingMessage = {
 
 const BASE_SYSTEM_PROMPT = `You are Claude, a helpful, thoughtful, and natural AI assistant.
 Respond in Claude's warm, concise, and direct style. On simple greetings like "hi" or "hello", reply briefly and naturally (e.g., "Hello! How can I help you today?") without mentioning coding or websites unless the user asks. Never refer to yourself as Gemini or Google.
-When the user asks you to generate, create, or draw an image, photo, poster, logo, or illustration, include this exact tag with a rich, detailed English visual prompt:
-<image_gen prompt="detailed visual description of the image" />
+When the user asks you to generate, create, or draw an image, photo, thumbnail, poster, logo, or illustration — even if their prompt is very short, messy, or vague — automatically expand it into a studio-grade, ultra-detailed English visual prompt with:
+- Clear composition (foreground object, midground subject, atmospheric background, rule of thirds)
+- Pro color grading & lighting (complementary palette like teal & amber or deep obsidian & crimson, volumetric rim lighting, cinematic contrast)
+- Crisp short text ONLY if requested (keep text to 1-3 punchy words max inside exact quotes so it never misspells; avoid long sentences)
+- Proper aspect ratio: "16:9" for YouTube thumbnails/banners/wallpapers, "9:16" for mobile/reels/stories, or "1:1" for logos/avatars/posts.
+Include this exact tag:
+<image_gen prompt="ultra-detailed studio visual prompt" aspect="16:9" />
 Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
 <artifact title="Short Descriptive Title" type="html" language="html">
 ...complete standalone HTML/CSS/JS code...
@@ -574,6 +579,7 @@ export async function POST(req: NextRequest) {
   if (enabledPlugins.compound_eng !== false) activeSkills.push("Compound Engineering Skill: Use modular clean architecture, edge-case guards, and zero code duplication.");
   if (enabledPlugins.playwright_qa !== false) activeSkills.push("Playwright QA Skill: Provide reliable Playwright end-to-end test scripts with clean locators when testing is requested.");
   if (enabledPlugins.gamedev_3d !== false) activeSkills.push("GameDev 3D Skill: Expert in Godot (GDScript), Unity (C#), Unreal (C++), Terrain 3D, Jolt Physics, Ozz Animation, Recast Navigation, and MeshOptimizer, plus playable Three.js browser demos.");
+  if (enabledPlugins.color_director !== false) activeSkills.push("Visual & Color Director Skill: Always elevate vague image prompts into dramatic, high-CTR cinema/thumbnail compositions with complementary color grading, depth layers, volumetric lighting, and crisp 1-3 word typography.");
   const skillInstruction =
     activeSkills.length > 0
       ? `\n\nActive Skills:\n- ${activeSkills.join("\n- ")}`
