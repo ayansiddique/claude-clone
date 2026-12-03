@@ -1,13 +1,65 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Crown, LogOut, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  Clock,
+  Crown,
+  ImageIcon,
+  LogOut,
+  MessageSquare,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from "lucide-react";
 
-type PlanUser = {
+type PlanTier = "free" | "pro" | "ultra";
+
+type UserActivityRow = {
+  key: string;
   email: string;
-  plan: "free" | "pro" | "ultra";
-  updated_at?: string;
+  isGuest: boolean;
+  online: boolean;
+  plan: PlanTier;
+  loginCount: number;
+  totalSeconds: number;
+  lastSeen: string | null;
 };
+
+type AnalyticsStats = {
+  registeredUsers: number;
+  onlineNow: number;
+  paidUsers: number;
+  totalMessagesToday: number;
+  totalImagesToday: number;
+};
+
+function formatDuration(seconds: number): string {
+  if (!seconds || seconds < 60) return `${seconds || 0}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  if (mins < 60) return `${mins}m ${secs}s`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return `${hrs}h ${remMins}m`;
+}
+
+function formatLastSeen(iso: string | null): string {
+  if (!iso) return "Never";
+  const diffSec = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
+  );
+  if (diffSec < 60) return "Just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
 
 export default function AdminConsolePage() {
   const [checking, setChecking] = useState(true);
@@ -16,17 +68,38 @@ export default function AdminConsolePage() {
   const [password, setPassword] = useState("");
   const [loginErr, setLoginErr] = useState<string | null>(null);
 
+  const [stats, setStats] = useState<AnalyticsStats>({
+    registeredUsers: 0,
+    onlineNow: 0,
+    paidUsers: 0,
+    totalMessagesToday: 0,
+    totalImagesToday: 0,
+  });
+  const [users, setUsers] = useState<UserActivityRow[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<
+    "all" | "online" | "signed_in" | "paid"
+  >("all");
   const [targetEmail, setTargetEmail] = useState("");
-  const [targetPlan, setTargetPlan] = useState<"free" | "pro" | "ultra">("pro");
-  const [users, setUsers] = useState<PlanUser[]>([]);
+  const [targetPlan, setTargetPlan] = useState<PlanTier>("pro");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadPlans = useCallback(async () => {
-    const res = await fetch("/api/ax-admin/plans");
-    if (res.ok) {
-      const data = (await res.json()) as { users?: PlanUser[] };
-      setUsers(data.users || []);
+  const loadAnalytics = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/ax-admin/analytics", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          stats?: AnalyticsStats;
+          users?: UserActivityRow[];
+        };
+        if (data.stats) setStats(data.stats);
+        if (data.users) setUsers(data.users);
+      }
+    } finally {
+      setRefreshing(false);
     }
   }, []);
 
@@ -36,11 +109,17 @@ export default function AdminConsolePage() {
       .then((d: { authenticated?: boolean }) => {
         if (d.authenticated) {
           setAuthenticated(true);
-          loadPlans();
+          loadAnalytics();
         }
       })
       .finally(() => setChecking(false));
-  }, [loadPlans]);
+  }, [loadAnalytics]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const timer = setInterval(loadAnalytics, 15_000);
+    return () => clearInterval(timer);
+  }, [authenticated, loadAnalytics]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,7 +136,7 @@ export default function AdminConsolePage() {
     }
     setAuthenticated(true);
     setPassword("");
-    loadPlans();
+    loadAnalytics();
   };
 
   const handleLogout = async () => {
@@ -66,10 +145,7 @@ export default function AdminConsolePage() {
     setUsers([]);
   };
 
-  const handleAssignPlan = async (
-    userEmail: string,
-    plan: "free" | "pro" | "ultra"
-  ) => {
+  const handleAssignPlan = async (userEmail: string, plan: PlanTier) => {
     setSaving(true);
     setStatusMsg(null);
     try {
@@ -85,38 +161,55 @@ export default function AdminConsolePage() {
       }
       setStatusMsg(`Updated ${userEmail} → ${plan.toUpperCase()}`);
       setTargetEmail("");
-      await loadPlans();
+      await loadAnalytics();
     } finally {
       setSaving(false);
     }
   };
 
+  const filteredUsers = useMemo(() => {
+    return users.filter((u) => {
+      if (filterMode === "online" && !u.online) return false;
+      if (filterMode === "signed_in" && u.isGuest) return false;
+      if (filterMode === "paid" && u.plan === "free") return false;
+      if (
+        searchQuery.trim() &&
+        !u.email.toLowerCase().includes(searchQuery.trim().toLowerCase())
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [users, filterMode, searchQuery]);
+
   if (checking) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#171717] text-sm text-[#A0A0A0]">
-        Verifying session...
+      <div className="flex min-h-dvh items-center justify-center bg-[#121212] text-sm text-[#A0A0A0]">
+        Verifying admin session...
       </div>
     );
   }
 
   if (!authenticated) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#171717] p-4 text-[#F5F5F5]">
+      <div className="flex min-h-dvh items-center justify-center bg-[#121212] p-4 text-[#F5F5F5]">
         <form
           onSubmit={handleLogin}
-          className="w-full max-w-sm rounded-2xl border border-[#343434] bg-[#202020] p-6 shadow-2xl"
+          className="w-full max-w-sm rounded-2xl border border-[#2E2E2E] bg-[#1B1B1B] p-6 shadow-2xl"
         >
-          <div className="mb-5 flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
+          <div className="mb-6 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
               <h1 className="text-base font-semibold">Admin Console</h1>
-              <p className="text-xs text-[#A0A0A0]">Restricted access</p>
+              <p className="text-xs text-[#A0A0A0]">
+                Private control &amp; analytics
+              </p>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div>
               <label className="mb-1 block text-xs text-[#A0A0A0]">
                 Admin Email
@@ -127,7 +220,7 @@ export default function AdminConsolePage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@domain.com"
-                className="w-full rounded-xl border border-[#343434] bg-[#171717] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                className="w-full rounded-xl border border-[#343434] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
               />
             </div>
             <div>
@@ -140,7 +233,7 @@ export default function AdminConsolePage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-[#343434] bg-[#171717] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                className="w-full rounded-xl border border-[#343434] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
               />
             </div>
 
@@ -152,7 +245,7 @@ export default function AdminConsolePage() {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-[#D97757] py-2.5 text-sm font-medium text-white hover:bg-[#c56849]"
+              className="w-full rounded-xl bg-[#D97757] py-2.5 text-sm font-medium text-white transition hover:bg-[#c56849]"
             >
               Sign in to Admin
             </button>
@@ -163,58 +256,114 @@ export default function AdminConsolePage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#171717] p-4 text-[#F5F5F5] sm:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="flex items-center justify-between rounded-2xl border border-[#343434] bg-[#202020] px-5 py-4">
+    <div className="min-h-dvh bg-[#121212] text-[#F5F5F5]">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-20 border-b border-[#262626] bg-[#171717]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <Crown className="h-5 w-5 text-[#D97757]" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
+              <Crown className="h-5 w-5" />
+            </div>
             <div>
-              <h1 className="text-base font-semibold">
-                Claude Clone — Plan Admin
+              <h1 className="text-sm font-semibold sm:text-base">
+                Claude Clone — Admin &amp; Analytics
               </h1>
-              <p className="text-xs text-[#A0A0A0]">
-                Grant or revoke Free, Pro, and Ultra access by user email
+              <p className="text-[11px] text-[#A0A0A0]">
+                Live user status, session time &amp; plan control
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#A0A0A0] hover:bg-[#303030] hover:text-[#F5F5F5]"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Logout
-          </button>
-        </header>
 
-        {/* Plan Tiers Reference */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-[#343434] bg-[#202020] p-4 text-xs">
-            <div className="font-semibold text-[#F5F5F5]">Free</div>
-            <div className="mt-1 text-[#A0A0A0]">
-              17 msgs/day · 5 images/day · 150 MB
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAnalytics}
+              disabled={refreshing}
+              className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-3 py-1.5 text-xs text-[#F5F5F5] hover:bg-[#2A2A2A]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-3 py-1.5 text-xs text-[#A0A0A0] hover:bg-[#2A2A2A] hover:text-[#F5F5F5]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-4">
+            <div className="flex items-center justify-between text-xs text-[#A0A0A0]">
+              <span>Online Now</span>
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]" />
+            </div>
+            <div className="mt-2 text-2xl font-semibold text-emerald-400">
+              {stats.onlineNow}
             </div>
           </div>
-          <div className="rounded-xl border border-[#D97757]/50 bg-[#202020] p-4 text-xs">
-            <div className="font-semibold text-[#D97757]">Pro</div>
-            <div className="mt-1 text-[#A0A0A0]">
-              200 msgs/day · 50 images/day · 2 GB
+
+          <div className="rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-4">
+            <div className="flex items-center justify-between text-xs text-[#A0A0A0]">
+              <span>Signed-In Users</span>
+              <Users className="h-4 w-4 text-[#D97757]" />
+            </div>
+            <div className="mt-2 text-2xl font-semibold">
+              {stats.registeredUsers}
             </div>
           </div>
-          <div className="rounded-xl border border-emerald-500/40 bg-[#202020] p-4 text-xs">
-            <div className="font-semibold text-emerald-400">Ultra</div>
-            <div className="mt-1 text-[#A0A0A0]">
-              Unlimited msgs · Unlimited images · 10 GB
+
+          <div className="rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-4">
+            <div className="flex items-center justify-between text-xs text-[#A0A0A0]">
+              <span>Pro &amp; Ultra</span>
+              <Crown className="h-4 w-4 text-amber-400" />
+            </div>
+            <div className="mt-2 text-2xl font-semibold text-amber-300">
+              {stats.paidUsers}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-4">
+            <div className="flex items-center justify-between text-xs text-[#A0A0A0]">
+              <span>Messages Today</span>
+              <MessageSquare className="h-4 w-4 text-sky-400" />
+            </div>
+            <div className="mt-2 text-2xl font-semibold">
+              {stats.totalMessagesToday}
+            </div>
+          </div>
+
+          <div className="col-span-2 rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-4 sm:col-span-1">
+            <div className="flex items-center justify-between text-xs text-[#A0A0A0]">
+              <span>Images Today</span>
+              <ImageIcon className="h-4 w-4 text-purple-400" />
+            </div>
+            <div className="mt-2 text-2xl font-semibold">
+              {stats.totalImagesToday}
             </div>
           </div>
         </div>
 
-        {/* Assign Plan Form */}
-        <div className="rounded-2xl border border-[#343434] bg-[#202020] p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <UserCheck className="h-4 w-4 text-[#D97757]" />
-            Assign User Plan
-          </h2>
+        {/* Assign Plan Bar */}
+        <div className="rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <UserCheck className="h-4 w-4 text-[#D97757]" />
+              Grant or Revoke Plan by Email
+            </h2>
+            <span className="text-[11px] text-[#A0A0A0]">
+              Free: 17 msg · Pro: 200 msg · Ultra: Unlimited
+            </span>
+          </div>
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -227,24 +376,22 @@ export default function AdminConsolePage() {
               required
               value={targetEmail}
               onChange={(e) => setTargetEmail(e.target.value)}
-              placeholder="user@gmail.com"
-              className="min-w-0 flex-1 rounded-xl border border-[#343434] bg-[#171717] px-3.5 py-2 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
+              placeholder="Enter user email (e.g. user@gmail.com)"
+              className="min-w-0 flex-1 rounded-xl border border-[#343434] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none focus:border-[#D97757]"
             />
             <select
               value={targetPlan}
-              onChange={(e) =>
-                setTargetPlan(e.target.value as "free" | "pro" | "ultra")
-              }
-              className="rounded-xl border border-[#343434] bg-[#171717] px-3.5 py-2 text-sm text-[#F5F5F5] outline-none"
+              onChange={(e) => setTargetPlan(e.target.value as PlanTier)}
+              className="rounded-xl border border-[#343434] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none"
             >
-              <option value="pro">Pro</option>
-              <option value="ultra">Ultra</option>
+              <option value="pro">Pro (200/day · 2 GB)</option>
+              <option value="ultra">Ultra (Unlimited · 10 GB)</option>
               <option value="free">Free (Reset)</option>
             </select>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-[#D97757] px-5 py-2 text-sm font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+              className="rounded-xl bg-[#D97757] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
             >
               {saving ? "Saving..." : "Update Plan"}
             </button>
@@ -254,66 +401,170 @@ export default function AdminConsolePage() {
           )}
         </div>
 
-        {/* Active Upgraded Users */}
-        <div className="rounded-2xl border border-[#343434] bg-[#202020] p-5">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-[#D97757]" />
-            Upgraded Users ({users.length})
-          </h2>
-          {users.length === 0 ? (
-            <p className="text-xs text-[#A0A0A0]">
-              No Pro or Ultra users yet. Enter any user email above to upgrade them.
+        {/* Live Users & Activity Table */}
+        <div className="rounded-2xl border border-[#2A2A2A] bg-[#1B1B1B] p-5">
+          <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <Activity className="h-4 w-4 text-emerald-400" />
+              User Activity &amp; Live Status ({filteredUsers.length})
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-[#A0A0A0]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search email..."
+                  className="w-44 rounded-lg border border-[#343434] bg-[#121212] py-1.5 pr-3 pl-8 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+              </div>
+
+              <div className="flex rounded-lg border border-[#343434] bg-[#121212] p-0.5 text-[11px]">
+                {(
+                  [
+                    { id: "all", label: "All" },
+                    { id: "online", label: "Online" },
+                    { id: "signed_in", label: "Signed In" },
+                    { id: "paid", label: "Pro/Ultra" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilterMode(f.id)}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      filterMode === f.id
+                        ? "bg-[#303030] text-[#F5F5F5]"
+                        : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredUsers.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[#A0A0A0]">
+              No matching users found yet.
             </p>
           ) : (
-            <div className="divide-y divide-[#343434]">
-              {users.map((u) => (
-                <div
-                  key={u.email}
-                  className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
-                >
-                  <div>
-                    <div className="text-sm font-medium">{u.email}</div>
-                    <div className="text-[11px] text-[#A0A0A0]">
-                      Plan: {u.plan.toUpperCase()}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleAssignPlan(u.email, "pro")}
-                      className={`rounded-lg px-2.5 py-1 text-xs ${
-                        u.plan === "pro"
-                          ? "bg-[#D97757] text-white"
-                          : "bg-[#303030] text-[#A0A0A0] hover:text-white"
-                      }`}
-                    >
-                      Pro
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAssignPlan(u.email, "ultra")}
-                      className={`rounded-lg px-2.5 py-1 text-xs ${
-                        u.plan === "ultra"
-                          ? "bg-emerald-600 text-white"
-                          : "bg-[#303030] text-[#A0A0A0] hover:text-white"
-                      }`}
-                    >
-                      Ultra
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAssignPlan(u.email, "free")}
-                      className="rounded-lg bg-[#303030] px-2.5 py-1 text-xs text-red-400 hover:bg-[#383838]"
-                    >
-                      Revoke
-                    </button>
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#2A2A2A] text-[#A0A0A0]">
+                    <th className="pb-2.5 pr-4 font-medium">Status</th>
+                    <th className="pb-2.5 pr-4 font-medium">User</th>
+                    <th className="pb-2.5 pr-4 font-medium">Plan</th>
+                    <th className="pb-2.5 pr-4 font-medium">Time Spent</th>
+                    <th className="pb-2.5 pr-4 font-medium">Logins</th>
+                    <th className="pb-2.5 pr-4 font-medium">Last Active</th>
+                    <th className="pb-2.5 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#262626]">
+                  {filteredUsers.map((u) => (
+                    <tr key={u.key} className="hover:bg-[#222222]">
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            u.online
+                              ? "bg-emerald-500/15 text-emerald-400"
+                              : "bg-red-500/15 text-red-400"
+                          }`}
+                        >
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              u.online
+                                ? "bg-emerald-400 shadow-[0_0_6px_#34d399]"
+                                : "bg-red-500"
+                            }`}
+                          />
+                          {u.online ? "Online" : "Offline"}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4 font-medium text-[#F5F5F5]">
+                        {u.email}
+                      </td>
+                      <td className="py-3 pr-4">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            u.plan === "ultra"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : u.plan === "pro"
+                                ? "bg-[#D97757]/20 text-[#D97757]"
+                                : "bg-[#303030] text-[#A0A0A0]"
+                          }`}
+                        >
+                          {u.plan}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4 whitespace-nowrap text-[#D4D4D4]">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3 text-[#A0A0A0]" />
+                          {formatDuration(u.totalSeconds)}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4 text-[#D4D4D4]">
+                        {u.loginCount}
+                      </td>
+                      <td className="py-3 pr-4 whitespace-nowrap text-[#A0A0A0]">
+                        {formatLastSeen(u.lastSeen)}
+                      </td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        {!u.isGuest ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleAssignPlan(u.email, "pro")}
+                              className={`rounded-md px-2 py-1 text-[11px] ${
+                                u.plan === "pro"
+                                  ? "bg-[#D97757] text-white"
+                                  : "bg-[#2A2A2A] text-[#A0A0A0] hover:text-white"
+                              }`}
+                            >
+                              Pro
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAssignPlan(u.email, "ultra")}
+                              className={`rounded-md px-2 py-1 text-[11px] ${
+                                u.plan === "ultra"
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-[#2A2A2A] text-[#A0A0A0] hover:text-white"
+                              }`}
+                            >
+                              Ultra
+                            </button>
+                            {u.plan !== "free" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAssignPlan(u.email, "free")
+                                }
+                                className="rounded-md bg-[#2A2A2A] px-2 py-1 text-[11px] text-red-400 hover:bg-[#343434]"
+                              >
+                                Free
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[#707070]">
+                            Guest
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

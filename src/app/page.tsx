@@ -339,6 +339,28 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [isStreaming]);
 
+  // Lightweight presence & session time tracking for Admin Analytics
+  useEffect(() => {
+    let sid = localStorage.getItem("claude_session_id");
+    if (!sid) {
+      sid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem("claude_session_id", sid);
+    }
+
+    const ping = (event: "login" | "heartbeat") => {
+      if (event === "heartbeat" && document.visibilityState !== "visible") return;
+      fetch("/api/presence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event, sessionId: sid }),
+      }).catch(() => {});
+    };
+
+    ping("login");
+    const timer = setInterval(() => ping("heartbeat"), 30_000);
+    return () => clearInterval(timer);
+  }, [userEmail]);
+
   const handleNewChat = () => {
     if (isStreaming) abortRef.current?.abort();
     setActiveView("chat");
