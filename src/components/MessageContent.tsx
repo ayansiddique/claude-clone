@@ -190,6 +190,63 @@ function CodeBlock({
   );
 }
 
+function GeneratedImage({ prompt }: { prompt: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const imgUrl = `/api/image?prompt=${encodeURIComponent(prompt)}&v=${attempt}`;
+
+  return (
+    <div className="my-2 overflow-hidden rounded-2xl border border-[#343434] bg-[#202020]">
+      {status === "loading" && (
+        <div className="flex h-64 w-full flex-col items-center justify-center gap-2 bg-[#1B1B1B] font-sans text-xs text-[#A0A0A0]">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#414141] border-t-[#D97757]" />
+          <span>Generating high-quality image...</span>
+        </div>
+      )}
+      {status === "error" && (
+        <div className="flex h-52 w-full flex-col items-center justify-center gap-3 bg-[#1B1B1B] px-4 text-center font-sans text-xs text-[#A0A0A0]">
+          <span>Image server is busy right now (free tier cooldown).</span>
+          <button
+            type="button"
+            onClick={() => {
+              setStatus("loading");
+              setAttempt((a) => a + 1);
+            }}
+            className="rounded-lg bg-[#D97757] px-3.5 py-1.5 font-medium text-white hover:bg-[#c56849]"
+          >
+            Retry Image
+          </button>
+        </div>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={imgUrl}
+        alt={prompt}
+        onLoad={() => setStatus("ready")}
+        onError={() => setStatus("error")}
+        className={`max-h-[420px] w-full object-cover ${
+          status === "ready" ? "block" : "hidden"
+        }`}
+      />
+      <div className="flex items-center justify-between px-3 py-2 font-sans text-xs text-[#A0A0A0]">
+        <span className="truncate pr-3">{prompt}</span>
+        {status === "ready" && (
+          <a
+            href={imgUrl}
+            target="_blank"
+            rel="noreferrer"
+            download="claude-image.png"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#383838] px-2.5 py-1 text-[#F5F5F5] hover:bg-[#454545]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Open / Save
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function MessageContent({ content, onOpenArtifact }: Props) {
   const segments = splitArtifacts(content);
 
@@ -200,35 +257,7 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
           return <ThinkingBlock key={i} text={seg.text} />;
         }
         if (seg.kind === "image") {
-          const imgUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
-            seg.prompt
-          )}?width=1024&height=1024&nologo=true`;
-          return (
-            <div
-              key={i}
-              className="my-2 overflow-hidden rounded-2xl border border-[#343434] bg-[#202020]"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imgUrl}
-                alt={seg.prompt}
-                className="max-h-[420px] w-full object-cover"
-              />
-              <div className="flex items-center justify-between px-3 py-2 font-sans text-xs text-[#A0A0A0]">
-                <span className="truncate pr-3">{seg.prompt}</span>
-                <a
-                  href={imgUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  download="claude-image.png"
-                  className="flex shrink-0 items-center gap-1 rounded-lg bg-[#383838] px-2.5 py-1 text-[#F5F5F5] hover:bg-[#454545]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Open / Save
-                </a>
-              </div>
-            </div>
-          );
+          return <GeneratedImage key={i} prompt={seg.prompt} />;
         }
         if (seg.kind === "artifact") {
           return (
