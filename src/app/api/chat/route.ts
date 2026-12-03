@@ -40,34 +40,45 @@ async function handleGroqStream(params: {
     })),
   ];
 
+  const groqModels = [
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+  ];
   let res: Response | null = null;
   let lastErr = "";
-  for (const key of apiKeys) {
-    const attempt = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          messages: groqMessages,
-          stream: true,
-          max_tokens: 4096,
-        }),
+  for (const groqModel of groqModels) {
+    for (const key of apiKeys) {
+      const attempt = await fetch(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify({
+            model: groqModel,
+            messages: groqMessages,
+            stream: true,
+            max_tokens: 4096,
+          }),
+        }
+      );
+      if (attempt.ok) {
+        res = attempt;
+        break;
       }
-    );
-    if (attempt.ok) {
-      res = attempt;
-      break;
+      lastErr = await attempt.text();
     }
-    lastErr = await attempt.text();
+    if (res) break;
   }
 
   if (!res) {
-    throw new Error(`Groq API error: ${lastErr}`);
+    console.error("[Groq fallback failed]", lastErr);
+    throw new Error(
+      "Claude is temporarily experiencing high demand. Please try again in a few seconds."
+    );
   }
 
   const reader = res.body?.getReader();
@@ -702,7 +713,7 @@ export async function POST(req: NextRequest) {
             if (groqKeys.length > 0) {
               send({
                 type: "status",
-                status: "Switching to fast backup model...",
+                status: "Thinking...",
               });
               await handleGroqStream({
                 apiKeys: groqKeys,
@@ -725,9 +736,18 @@ export async function POST(req: NextRequest) {
 
         send({ type: "done" });
       } catch (error) {
-        const message =
+        console.error("[chat-api-error]", error);
+        const raw =
           error instanceof Error ? error.message : "Failed to call AI API";
-        send({ type: "error", error: message });
+        const isInternalLeak = /groq|gemini|llama|qwen|openai|model_not_found|503|429/i.test(
+          raw
+        );
+        send({
+          type: "error",
+          error: isInternalLeak
+            ? "Claude is temporarily experiencing high demand. Please try again in a few seconds."
+            : raw,
+        });
       } finally {
         controller.close();
       }
