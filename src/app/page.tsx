@@ -648,10 +648,11 @@ export default function Home() {
     if (!promptText && attachments.length === 0) return;
     if (isStreaming) return;
 
-    // Guest limit: max 3 messages, no saving, force login on 4th
+    // Guest limit: max 3 messages, no saving, show inline login prompt in chat on 4th
     if (!userEmail) {
       if (guestMsgCount >= 3) {
-        setShowLoginScreen(true);
+        setActiveView("chat");
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
         return;
       }
       const nextCount = guestMsgCount + 1;
@@ -750,7 +751,8 @@ export default function Home() {
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
         if (errData.code === "GUEST_LIMIT_REACHED") {
-          setShowLoginScreen(true);
+          setGuestMsgCount(3);
+          localStorage.setItem("claude_guest_count", "3");
         }
         throw new Error(errData.error || `Request failed (${response.status})`);
       }
@@ -2196,6 +2198,25 @@ export default function Home() {
                         {statusText}{" "}
                         {streamSeconds > 0 ? `${streamSeconds}s` : ""} ›
                       </span>
+                    </div>
+                  )}
+
+                  {!userEmail && guestMsgCount >= 3 && !isStreaming && (
+                    <div className="rounded-2xl border border-[#414141] bg-[#202020] p-4 text-sm text-[#F5F5F5]">
+                      <p className="font-medium text-[#F5F5F5]">
+                        Guest limit poori ho gayi (3/3 messages)
+                      </p>
+                      <p className="mt-1 text-xs text-[#A0A0A0]">
+                        Aage chat jaari rakhne ke liye ab login karna hoga.
+                      </p>
+                      <div className="mt-3">
+                        <button
+                          onClick={() => setAuthModalOpen(true)}
+                          className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
+                        >
+                          Log in / Sign up
+                        </button>
+                      </div>
                     </div>
                   )}
 
