@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
             Authorization: `Bearer ${cfToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ prompt, num_steps: 4 }),
+          body: JSON.stringify({ prompt, steps: 4 }),
         }
       );
 
