@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PLUGINS } from "@/components/PluginsView";
 import {
   ArrowUpRight,
   BarChart3,
@@ -34,6 +35,7 @@ type SettingsTab =
   | "your_claude"
   | "capabilities"
   | "usage"
+  | "plugins"
   | "api_keys";
 
 type Props = {
@@ -46,10 +48,11 @@ type Props = {
   systemPrompt: string;
   onChangeSystemPrompt: (prompt: string) => void;
   guestMsgCount: number;
+  enabledPlugins: Record<string, boolean>;
+  onTogglePlugin: (id: string) => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onOpenPricing: () => void;
-  onOpenPlugins: () => void;
 };
 
 const WORK_ROLES = [
@@ -71,10 +74,11 @@ export function SettingsModal({
   systemPrompt,
   onChangeSystemPrompt,
   guestMsgCount,
+  enabledPlugins,
+  onTogglePlugin,
   onOpenAuth,
   onSignOut,
   onOpenPricing,
-  onOpenPlugins,
 }: Props) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState("");
@@ -206,7 +210,7 @@ export function SettingsModal({
             />
           </div>
 
-          <div className="flex flex-row gap-1 overflow-x-auto md:flex-1 md:flex-col">
+          <div className="flex flex-row gap-1.5 overflow-x-auto pb-1 md:flex-1 md:flex-col md:overflow-y-auto md:overflow-x-hidden md:pb-0">
             {filteredNav.map((item) => {
               const Icon = item.icon;
               return (
@@ -214,7 +218,7 @@ export function SettingsModal({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium outline-none transition ${
+                  className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium outline-none transition ${
                     tab === item.id
                       ? "bg-[#303030] text-[#F5F5F5]"
                       : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
@@ -226,15 +230,16 @@ export function SettingsModal({
               );
             })}
 
-            <div className="my-2 hidden h-px bg-[#343434] md:block" />
+            <div className="my-1.5 hidden h-px shrink-0 bg-[#343434] md:block" />
 
             <button
               type="button"
-              onClick={() => {
-                onClose();
-                onOpenPlugins();
-              }}
-              className="hidden items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[#A0A0A0] outline-none transition hover:bg-[#262626] hover:text-[#F5F5F5] md:flex"
+              onClick={() => setTab("plugins")}
+              className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium outline-none transition ${
+                tab === "plugins"
+                  ? "bg-[#303030] text-[#F5F5F5]"
+                  : "text-[#A0A0A0] hover:bg-[#262626] hover:text-[#F5F5F5]"
+              }`}
             >
               <Plug className="h-4 w-4 shrink-0" strokeWidth={1.8} />
               <span>Plugins</span>
@@ -245,7 +250,7 @@ export function SettingsModal({
                 onClose();
                 onOpenPricing();
               }}
-              className="hidden items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-[#A0A0A0] outline-none transition hover:bg-[#262626] hover:text-[#F5F5F5] md:flex"
+              className="hidden shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-medium text-[#A0A0A0] outline-none transition hover:bg-[#262626] hover:text-[#F5F5F5] md:flex"
             >
               <Code2 className="h-4 w-4 shrink-0" strokeWidth={1.8} />
               <span>Code &amp; Plans</span>
@@ -283,7 +288,9 @@ export function SettingsModal({
                       ? "Capabilities"
                       : tab === "usage"
                         ? "Usage & Storage"
-                        : "API Keys (BYOK)"}
+                        : tab === "plugins"
+                          ? "Plugins & Skills"
+                          : "API Keys (BYOK)"}
             </h2>
             <button
               type="button"
@@ -621,6 +628,48 @@ export function SettingsModal({
                     />
                   </div>
                 </div>
+              </div>
+            )}
+
+            {tab === "plugins" && (
+              <div className="space-y-2.5">
+                <p className="mb-3 text-xs text-[#A0A0A0]">
+                  Toggle built-in Tools &amp; Skills right here without leaving your chat.
+                </p>
+                {PLUGINS.map((plugin) => {
+                  const isOn = enabledPlugins[plugin.id] !== false;
+                  return (
+                    <div
+                      key={plugin.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#343434] bg-[#171717] px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-xs font-medium text-[#F5F5F5]">
+                          <span className="truncate">{plugin.name}</span>
+                          <span className="rounded bg-[#262626] px-1.5 py-0.5 text-[10px] text-[#A0A0A0]">
+                            {plugin.category}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-[#A0A0A0]">
+                          {plugin.description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePlugin(plugin.id)}
+                        className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
+                          isOn ? "bg-[#D97757]" : "bg-[#383838]"
+                        }`}
+                      >
+                        <div
+                          className={`h-4 w-4 rounded-full bg-white transition-transform ${
+                            isOn ? "translate-x-4" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

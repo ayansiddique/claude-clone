@@ -30,7 +30,7 @@ type PluginItem = {
     | "tutor";
 };
 
-const PLUGINS: PluginItem[] = [
+export const PLUGINS: PluginItem[] = [
   {
     id: "duckduckgo",
     name: "DuckDuckGo Web Search",

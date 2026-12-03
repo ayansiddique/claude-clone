@@ -2429,10 +2429,11 @@ export default function Home() {
         systemPrompt={systemPrompt}
         onChangeSystemPrompt={setSystemPrompt}
         guestMsgCount={guestMsgCount}
+        enabledPlugins={enabledPlugins}
+        onTogglePlugin={handleTogglePlugin}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSignOut={handleSignOut}
         onOpenPricing={() => setActiveView("pricing")}
-        onOpenPlugins={() => setActiveView("plugins")}
       />
       </div>
 
