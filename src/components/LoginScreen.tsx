@@ -22,7 +22,9 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
     setError(null);
     const supabase = createClient();
     if (!supabase) {
-      onGuestContinue();
+      setError(
+        "Google sign-in is unavailable because Supabase environment variables are missing in this build."
+      );
       return;
     }
     const { error: oauthErr } = await supabase.auth.signInWithOAuth({
@@ -45,7 +47,9 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
 
     const supabase = createClient();
     if (!supabase) {
-      onGuestContinue();
+      setError(
+        "Google sign-in is unavailable because Supabase environment variables are missing in this build."
+      );
       return;
     }
 
