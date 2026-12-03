@@ -56,6 +56,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Send,
   Settings,
   Square,
   ThumbsDown,
@@ -150,6 +151,7 @@ export default function Home() {
   const [extendedThinking, setExtendedThinking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [sentWebhookMsgId, setSentWebhookMsgId] = useState<string | null>(null);
   const [timeGreeting, setTimeGreeting] = useState("Good evening");
   const [incognito, setIncognito] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState("");
@@ -2213,6 +2215,65 @@ export default function Home() {
                                   className="rounded p-1 hover:bg-[#303030] hover:text-[#F5F5F5]"
                                 >
                                   <RotateCcw className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const discordUrl =
+                                      localStorage.getItem(
+                                        "claude_discord_webhook"
+                                      ) || "";
+                                    const tgToken =
+                                      localStorage.getItem("claude_tg_token") ||
+                                      "";
+                                    const tgChatId =
+                                      localStorage.getItem(
+                                        "claude_tg_chat_id"
+                                      ) || "";
+                                    if (
+                                      !discordUrl &&
+                                      (!tgToken || !tgChatId)
+                                    ) {
+                                      setSettingsTab("capabilities");
+                                      setSettingsOpen(true);
+                                      return;
+                                    }
+                                    const res = await fetch("/api/webhook", {
+                                      method: "POST",
+                                      headers: {
+                                        "Content-Type": "application/json",
+                                      },
+                                      body: JSON.stringify(
+                                        discordUrl
+                                          ? {
+                                              target: "discord",
+                                              webhookUrl: discordUrl,
+                                              message: msg.content,
+                                            }
+                                          : {
+                                              target: "telegram",
+                                              botToken: tgToken,
+                                              chatId: tgChatId,
+                                              message: msg.content,
+                                            }
+                                      ),
+                                    });
+                                    if (res.ok) {
+                                      setSentWebhookMsgId(msg.id);
+                                      setTimeout(
+                                        () => setSentWebhookMsgId(null),
+                                        2000
+                                      );
+                                    }
+                                  }}
+                                  title="Send to Discord / Telegram"
+                                  className="rounded p-1 hover:bg-[#303030] hover:text-[#F5F5F5]"
+                                >
+                                  {sentWebhookMsgId === msg.id ? (
+                                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                  ) : (
+                                    <Send className="h-3.5 w-3.5" />
+                                  )}
                                 </button>
                               </div>
                             )}

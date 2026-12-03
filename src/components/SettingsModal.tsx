@@ -89,6 +89,9 @@ export function SettingsModal({
   const [voiceLang, setVoiceLang] = useState("English");
   const [voiceSpeed, setVoiceSpeed] = useState("Normal");
   const [autoSwitchModel, setAutoSwitchModel] = useState(true);
+  const [discordWebhook, setDiscordWebhook] = useState("");
+  const [tgToken, setTgToken] = useState("");
+  const [tgChatId, setTgChatId] = useState("");
   const [copiedOrg, setCopiedOrg] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [stats, setStats] = useState<UsageStats | null>(null);
@@ -102,6 +105,9 @@ export function SettingsModal({
       localStorage.getItem("claude_work_role") || "Software engineer"
     );
     setByokKey(localStorage.getItem("claude_byok_key") || "");
+    setDiscordWebhook(localStorage.getItem("claude_discord_webhook") || "");
+    setTgToken(localStorage.getItem("claude_tg_token") || "");
+    setTgChatId(localStorage.getItem("claude_tg_chat_id") || "");
     setSavedNotice(null);
 
     fetch("/api/usage")
@@ -561,6 +567,58 @@ export function SettingsModal({
                       }`}
                     />
                   </button>
+                </div>
+
+                <div className="space-y-3 border-t border-[#343434] pt-4">
+                  <div className="text-xs font-medium text-[#F5F5F5]">
+                    Discord &amp; Telegram Webhook (Optional, 100% Free)
+                  </div>
+                  <input
+                    type="url"
+                    value={discordWebhook}
+                    onChange={(e) => setDiscordWebhook(e.target.value)}
+                    placeholder="Discord Webhook URL (https://discord.com/api/webhooks/...)"
+                    className="w-full rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  />
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="password"
+                      value={tgToken}
+                      onChange={(e) => setTgToken(e.target.value)}
+                      placeholder="Telegram Bot Token"
+                      className="w-full rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                    />
+                    <input
+                      type="text"
+                      value={tgChatId}
+                      onChange={(e) => setTgChatId(e.target.value)}
+                      placeholder="Telegram Chat ID"
+                      className="w-full rounded-lg border border-[#343434] bg-[#171717] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-emerald-400">
+                      {savedNotice || ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        localStorage.setItem(
+                          "claude_discord_webhook",
+                          discordWebhook.trim()
+                        );
+                        localStorage.setItem("claude_tg_token", tgToken.trim());
+                        localStorage.setItem(
+                          "claude_tg_chat_id",
+                          tgChatId.trim()
+                        );
+                        flashNotice("Webhooks saved.");
+                      }}
+                      className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
+                    >
+                      Save Webhooks
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

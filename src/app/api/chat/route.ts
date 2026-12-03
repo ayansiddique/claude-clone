@@ -158,6 +158,121 @@ async function fetchWebpageSnippet(url: string): Promise<string | null> {
   }
 }
 
+async function fetchGitHubContext(url: string): Promise<string | null> {
+  try {
+    const blobMatch = url.match(
+      /https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/([^\s?#]+)/i
+    );
+    if (blobMatch) {
+      const [, owner, repo, branch, filePath] = blobMatch;
+      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}`;
+      const res = await fetch(rawUrl, { cache: "no-store" });
+      if (!res.ok) return null;
+      const code = (await res.text()).slice(0, 3500);
+      return `GitHub File (${owner}/${repo}/${filePath}):\n\`\`\`\n${code}\n\`\`\``;
+    }
+
+    const repoMatch = url.match(
+      /https?:\/\/github\.com\/([^/\s?#]+)\/([^/\s?#]+)/i
+    );
+    if (!repoMatch) return null;
+    const owner = repoMatch[1];
+    const repo = repoMatch[2].replace(/\.git$/, "");
+    const [metaRes, readmeRes] = await Promise.all([
+      fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+        headers: { "User-Agent": "claude-clone" },
+        cache: "no-store",
+      }),
+      fetch(`https://api.github.com/repos/${owner}/${repo}/readme`, {
+        headers: {
+          "User-Agent": "claude-clone",
+          Accept: "application/vnd.github.raw+json",
+        },
+        cache: "no-store",
+      }),
+    ]);
+
+    const parts: string[] = [];
+    if (metaRes.ok) {
+      const meta = (await metaRes.json()) as {
+        full_name?: string;
+        description?: string;
+        language?: string;
+        stargazers_count?: number;
+      };
+      parts.push(
+        `GitHub Repo: ${meta.full_name || `${owner}/${repo}`} | Language: ${
+          meta.language || "N/A"
+        } | Stars: ${meta.stargazers_count ?? 0}\nDescription: ${
+          meta.description || "None"
+        }`
+      );
+    }
+    if (readmeRes.ok) {
+      const readme = (await readmeRes.text()).slice(0, 2600);
+      parts.push(`README:\n${readme}`);
+    }
+    return parts.length > 0 ? parts.join("\n\n") : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGoogleSheetCsv(url: string): Promise<string | null> {
+  try {
+    const match = url.match(
+      /https?:\/\/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/i
+    );
+    if (!match) return null;
+    const csvUrl = `https://docs.google.com/spreadsheets/d/${match[1]}/export?format=csv`;
+    const res = await fetch(csvUrl, { cache: "no-store" });
+    if (!res.ok) return null;
+    const csv = (await res.text()).slice(0, 3000);
+    return `Google Sheet CSV Data (${url}):\n\`\`\`csv\n${csv}\n\`\`\``;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchWikiOrArxiv(url: string): Promise<string | null> {
+  try {
+    const wikiMatch = url.match(
+      /https?:\/\/([a-z]{2})\.wikipedia\.org\/wiki\/([^\s?#]+)/i
+    );
+    if (wikiMatch) {
+      const apiUrl = `https://${wikiMatch[1]}.wikipedia.org/api/rest_v1/page/summary/${wikiMatch[2]}`;
+      const res = await fetch(apiUrl, { cache: "no-store" });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        title?: string;
+        extract?: string;
+      };
+      return `Wikipedia (${data.title || wikiMatch[2]}):\n${
+        data.extract || ""
+      }`;
+    }
+
+    const arxivMatch = url.match(/arxiv\.org\/(?:abs|pdf)\/([0-9.]+)/i);
+    if (arxivMatch) {
+      const res = await fetch(
+        `https://export.arxiv.org/api/query?id_list=${arxivMatch[1]}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return null;
+      const xml = await res.text();
+      const title =
+        xml.match(/<title>([\s\S]*?)<\/title>/gi)?.[1]?.replace(/<\/?title>/gi, "").trim() ||
+        arxivMatch[1];
+      const summary =
+        xml.match(/<summary>([\s\S]*?)<\/summary>/i)?.[1]?.trim() || "";
+      return `ArXiv Paper (${title}):\n${summary.slice(0, 2000)}`;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 type IncomingMessage = {
   role: "user" | "assistant";
   content: string;
@@ -564,10 +679,61 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (enabledPlugins.github_repo !== false) {
+      const ghUrls =
+        lastMsg.content.match(/https?:\/\/github\.com\/[^\s]+/gi) || [];
+      if (ghUrls.length > 0) {
+        const ghContexts = await Promise.all(
+          ghUrls.slice(0, 2).map(fetchGitHubContext)
+        );
+        const validGh = ghContexts.filter(Boolean);
+        if (validGh.length > 0) {
+          linkContext += `\n\nAttached GitHub Context:\n${validGh.join("\n\n")}`;
+        }
+      }
+    }
+
+    if (enabledPlugins.sheets_csv !== false) {
+      const sheetUrls =
+        lastMsg.content.match(
+          /https?:\/\/docs\.google\.com\/spreadsheets\/d\/[^\s]+/gi
+        ) || [];
+      if (sheetUrls.length > 0) {
+        const sheets = await Promise.all(
+          sheetUrls.slice(0, 2).map(fetchGoogleSheetCsv)
+        );
+        const validSheets = sheets.filter(Boolean);
+        if (validSheets.length > 0) {
+          linkContext += `\n\nAttached Spreadsheet Data:\n${validSheets.join("\n\n")}`;
+        }
+      }
+    }
+
+    if (enabledPlugins.wiki_arxiv !== false) {
+      const researchUrls =
+        lastMsg.content.match(
+          /https?:\/\/(?:[a-z]{2}\.wikipedia\.org\/wiki\/|arxiv\.org\/(?:abs|pdf)\/)[^\s]+/gi
+        ) || [];
+      if (researchUrls.length > 0) {
+        const docs = await Promise.all(
+          researchUrls.slice(0, 2).map(fetchWikiOrArxiv)
+        );
+        const validDocs = docs.filter(Boolean);
+        if (validDocs.length > 0) {
+          linkContext += `\n\nAttached Research Context:\n${validDocs.join("\n\n")}`;
+        }
+      }
+    }
+
     if (enabledPlugins.url_reader !== false) {
       const allUrls = lastMsg.content.match(/https?:\/\/[^\s]+/gi) || [];
       const webUrls = allUrls
-        .filter((u) => !/youtube\.com|youtu\.be/i.test(u))
+        .filter(
+          (u) =>
+            !/youtube\.com|youtu\.be|github\.com|docs\.google\.com\/spreadsheets|wikipedia\.org|arxiv\.org/i.test(
+              u
+            )
+        )
         .slice(0, 2);
       if (webUrls.length > 0) {
         const pages = await Promise.all(webUrls.map(fetchWebpageSnippet));
