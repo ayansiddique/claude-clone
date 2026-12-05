@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArtifactItem } from "@/lib/types";
 import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Mic, Sparkles } from "lucide-react";
+import { VideoStudioCard } from "./VideoStudioCard";
 
 type Props = {
   content: string;
@@ -18,6 +19,7 @@ type Segment =
   | { kind: "image"; prompt: string; aspect?: string }
   | { kind: "video_download"; url: string }
   | { kind: "voice_studio"; text: string }
+  | { kind: "video_studio"; rawJson: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -48,7 +50,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -83,13 +85,18 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "voice_studio",
         text: match[5].trim(),
       });
+    } else if (match[6] !== undefined) {
+      segments.push({
+        kind: "video_studio",
+        rawJson: match[6].trim(),
+      });
     } else {
-      const title = match[6] || "Interactive Artifact";
-      const rawType = (match[7] || "html").toLowerCase();
+      const title = match[7] || "Interactive Artifact";
+      const rawType = (match[8] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[8] || type;
-      const body = match[9].trim();
+      const language = match[9] || type;
+      const body = match[10].trim();
 
       segments.push({
         kind: "artifact",
@@ -756,6 +763,9 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "voice_studio") {
           return <VoiceStudioCard key={i} initialText={seg.text} />;
+        }
+        if (seg.kind === "video_studio") {
+          return <VideoStudioCard key={i} rawJson={seg.rawJson} />;
         }
         if (seg.kind === "artifact") {
           return (
