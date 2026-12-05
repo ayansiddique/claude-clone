@@ -426,9 +426,10 @@ async function handleGeminiStream(params: {
   fullSystemPrompt: string;
   messages: IncomingMessage[];
   webSearch: boolean;
+  maxTokens: number;
   send: (payload: Record<string, unknown>) => void;
 }) {
-  const { apiKeys, model, fullSystemPrompt, messages, webSearch, send } = params;
+  const { apiKeys, model, fullSystemPrompt, messages, webSearch, maxTokens, send } = params;
   const geminiModel = mapClaudeModelToGemini(model);
 
   const contents: Array<Record<string, unknown>> = messages.map((m, idx) => ({
@@ -489,6 +490,7 @@ async function handleGeminiStream(params: {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: fullSystemPrompt }] },
             contents,
+            generationConfig: { maxOutputTokens: maxTokens },
             ...(tools ? { tools } : {}),
           }),
         });
@@ -912,6 +914,7 @@ export async function POST(req: NextRequest) {
               fullSystemPrompt,
               messages,
               webSearch,
+              maxTokens: maxOutputTokens,
               send,
             });
           } catch (streamErr) {

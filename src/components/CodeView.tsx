@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   Check,
@@ -14,10 +14,14 @@ import {
   FolderOpen,
   Loader2,
   Monitor,
+  Plug,
   Plus,
+  RefreshCw,
   Smartphone,
   Sparkles,
+  Square,
   Trash2,
+  X,
 } from "lucide-react";
 
 export type CodeFile = {
@@ -33,16 +37,26 @@ type CodeMessage = {
   updatedFiles?: string[];
 };
 
+type UsageSummary = {
+  planTier?: string;
+  planName?: string;
+  maxOutputTokens?: number;
+  messagesUsed?: number;
+  messagesLimit?: number;
+};
+
 type Props = {
   selectedModel: string;
   enabledPlugins: Record<string, boolean>;
 };
 
-function parseFilesFromReply(text: string): CodeFile[] {
+function parseFilesFromReply(text: string, allowUnclosed = false): CodeFile[] {
   const files: CodeFile[] = [];
 
   // 1. Multi-file <file name="...">...</file> tags
-  const fileTagRegex = /<file\s+name="([^"]+)"(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/file>/gi;
+  const fileTagRegex = allowUnclosed
+    ? /<file\s+name="([^"]+)"(?:\s+language="([^"]*)")?\s*>([\s\S]*?)(?:<\/file>|$)/gi
+    : /<file\s+name="([^"]+)"(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/file>/gi;
   let fMatch: RegExpExecArray | null;
   while ((fMatch = fileTagRegex.exec(text)) !== null) {
     const name = fMatch[1].trim();
@@ -55,10 +69,11 @@ function parseFilesFromReply(text: string): CodeFile[] {
   }
   if (files.length > 0) return files;
 
-  // 2. <artifact ...>...</artifact>
-  const artMatch = text.match(
-    /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/i
-  );
+  // 2. <artifact ...>...</artifact> (supports live unclosed streaming)
+  const artRegex = allowUnclosed
+    ? /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)(?:<\/artifact>|$)/i
+    : /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/i;
+  const artMatch = text.match(artRegex);
   if (artMatch) {
     const lang = (artMatch[3] || artMatch[2] || "html").toLowerCase();
     const ext = lang === "svg" ? "svg" : lang === "html" ? "html" : lang;
@@ -70,8 +85,10 @@ function parseFilesFromReply(text: string): CodeFile[] {
     return files;
   }
 
-  // 3. Fenced ```lang ... ``` blocks
-  const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+  // 3. Fenced ```lang ... ``` blocks (supports live unclosed streaming)
+  const codeBlockRegex = allowUnclosed
+    ? /```([a-zA-Z0-9_-]*)\n([\s\S]*?)(?:```|$)/g
+    : /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
   let match: RegExpExecArray | null;
   let idx = 1;
   while ((match = codeBlockRegex.exec(text)) !== null) {
@@ -105,16 +122,16 @@ function stripRawCodeFromChat(text: string): string {
 }
 
 const CODE_ARCHITECT_PROMPT = `You are Claude Code — a Senior Principal Full-Stack Engineer and 21st.dev UI Architect.
-Even when the user gives a very short or vague prompt (e.g. "ecommerce website", "portfolio", "SaaS dashboard"), FIRST silently expand it into a complete, Awwwards-level production application before writing code.
+Even when the user gives a very short or vague prompt (e.g. "ecommerce website", "3d shoes website", "portfolio"), FIRST silently expand it into a complete, Awwwards-level production application before writing code.
 
-Mandatory Standards for Websites / Web Apps:
-1. Visual Design: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (Plus Jakarta Sans / Inter), Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), crisp spacing, subtle borders, glassmorphism/bento cards, and cohesive modern color palettes (no generic plain white/grey boxes, no Lorem ipsum).
-2. Full Interactivity & State: Every button, tab, search bar, filter, modal, cart, or form MUST actually work in JavaScript with localStorage persistence and instant visual feedback (toasts, validation messages, mobile drawer menu).
-3. Security & Engineering Best Practices: Include strict input validation, XSS-safe DOM updates (textContent / escaping instead of raw innerHTML with user input), and clean error handling. If the user asks for backend/Node.js/API/database, ALSO output secure Node.js files (e.g. server.js with helmet, express-rate-limit, parameterized queries, env validation, and package.json) using <file name="...">...</file> tags alongside index.html so both live preview and backend code are ready!
+Mandatory Standards:
+1. Visual Design: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (Plus Jakarta Sans / Inter), Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism/bento cards, and cohesive modern color palettes (no plain toy boxes, no Lorem ipsum).
+2. Full Interactivity & State: Every button, tab, search bar, filter, modal, login form, cart, or 3D scene MUST actually work in JavaScript with localStorage persistence and instant visual feedback (toasts, validation messages, mobile drawer menu).
+3. Security & Engineering Best Practices: Include strict input validation, XSS-safe DOM updates (textContent / escaping instead of raw innerHTML with user input), and clean error handling. If backend/Node.js is requested, ALSO output secure Node.js files (<file name="server.js">...</file>) with helmet, rate-limit, and env checks alongside <file name="index.html">...</file>.
 4. Output Format:
-   - For single-file websites/UIs/games: wrap complete code in <artifact title="App" type="html" language="html">...</artifact>.
-   - For multi-file or full-stack apps (HTML + Node.js/CSS/JS): wrap each file in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
-   - Keep your chat explanation concise (2-3 bullet points of what you built and security/features included).`;
+   - Wrap single-file websites/UIs/games in <artifact title="App" type="html" language="html">...</artifact>.
+   - Wrap multi-file apps in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
+   - Keep your chat explanation concise (2-3 short bullet points).`;
 
 export function CodeView({ selectedModel, enabledPlugins }: Props) {
   const [files, setFiles] = useState<CodeFile[]>([]);
@@ -125,19 +142,37 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
     "desktop"
   );
+  const [previewKey, setPreviewKey] = useState(0);
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<CodeMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [taskStep, setTaskStep] = useState<number>(0);
   const [copied, setCopied] = useState(false);
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const loadUsage = useCallback(() => {
+    fetch("/api/usage")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setUsage(d);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadUsage();
+  }, [loadUsage]);
 
   const activeFile = files.find((f) => f.name === activeFileName) || files[0];
 
   const previewHtml = useMemo(() => {
     const htmlFile = files.find((f) => f.name.endsWith(".html"));
     const cssFile = files.find((f) => f.name.endsWith(".css"));
-    const jsFile = files.find((f) => f.name.endsWith(".js") && f.name !== "server.js");
+    const jsFile = files.find(
+      (f) => f.name.endsWith(".js") && f.name !== "server.js"
+    );
 
     if (htmlFile) {
       let doc = htmlFile.content;
@@ -168,6 +203,22 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
     return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#141416;color:#a0a0a0;font-family:system-ui,sans-serif;font-size:13px;">Preview is available for HTML &amp; SVG files. View ${activeFile.name} in the Editor.</body></html>`;
   }, [files, activeFile]);
 
+  const applyExtractedFiles = useCallback((extracted: CodeFile[]) => {
+    if (extracted.length === 0) return;
+    setFiles((prev) => {
+      const next = [...prev];
+      for (const nf of extracted) {
+        const idx = next.findIndex((f) => f.name === nf.name);
+        if (idx >= 0) next[idx] = nf;
+        else next.push(nf);
+      }
+      return next;
+    });
+    setActiveFileName((cur) =>
+      cur && extracted.some((f) => f.name === cur) ? cur : extracted[0].name
+    );
+  }, []);
+
   const handleSend = async () => {
     const text = prompt.trim();
     if (!text || isStreaming) return;
@@ -193,6 +244,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    let inactivityTimer = setTimeout(() => controller.abort(), 45_000);
 
     try {
       const res = await fetch("/api/chat", {
@@ -230,7 +282,10 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
       if (reader) {
         while (true) {
           const { done, value } = await reader.read();
+          clearTimeout(inactivityTimer);
           if (done) break;
+          inactivityTimer = setTimeout(() => controller.abort(), 45_000);
+
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n\n");
           buffer = lines.pop() || "";
@@ -239,55 +294,69 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
             if (!line.startsWith("data: ")) continue;
             const jsonStr = line.slice(6).trim();
             if (!jsonStr) continue;
-            const ev = JSON.parse(jsonStr) as {
-              type?: string;
-              text?: string;
-              error?: string;
-            };
-            if (ev.type === "text" && ev.text) {
-              accumulated += ev.text;
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId ? { ...m, content: accumulated } : m
-                )
-              );
-            } else if (ev.type === "error") {
-              throw new Error(ev.error || "Failed to generate code");
+            try {
+              const ev = JSON.parse(jsonStr) as {
+                type?: string;
+                text?: string;
+                error?: string;
+              };
+              if (ev.type === "text" && ev.text) {
+                accumulated += ev.text;
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantId ? { ...m, content: accumulated } : m
+                  )
+                );
+                // Stream code live into the Center Editor as it arrives!
+                const liveFiles = parseFilesFromReply(accumulated, true);
+                if (liveFiles.length > 0) {
+                  applyExtractedFiles(liveFiles);
+                }
+              } else if (ev.type === "error") {
+                throw new Error(ev.error || "Failed to generate code");
+              }
+            } catch (parseErr) {
+              if (
+                parseErr instanceof Error &&
+                !parseErr.message.includes("JSON")
+              ) {
+                throw parseErr;
+              }
             }
           }
         }
       }
 
       setTaskStep(3);
-      const extracted = parseFilesFromReply(accumulated);
-      if (extracted.length > 0) {
-        setFiles((prev) => {
-          const next = [...prev];
-          for (const nf of extracted) {
-            const idx = next.findIndex((f) => f.name === nf.name);
-            if (idx >= 0) next[idx] = nf;
-            else next.push(nf);
-          }
-          return next;
-        });
-        setActiveFileName(extracted[0].name);
+      const finalFiles = parseFilesFromReply(accumulated, true);
+      if (finalFiles.length > 0) {
+        applyExtractedFiles(finalFiles);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, updatedFiles: extracted.map((f) => f.name) }
+              ? { ...m, updatedFiles: finalFiles.map((f) => f.name) }
               : m
           )
         );
+        setPreviewKey((k) => k + 1);
       }
+      loadUsage();
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Failed to run Claude Code.";
+        err instanceof Error && err.name === "AbortError"
+          ? "Generation stopped (timeout or cancelled)."
+          : err instanceof Error
+            ? err.message
+            : "Failed to run Claude Code.";
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === assistantId ? { ...m, content: `Error: ${msg}` } : m
+          m.id === assistantId
+            ? { ...m, content: m.content || `Error: ${msg}` }
+            : m
         )
       );
     } finally {
+      clearTimeout(inactivityTimer);
       setIsStreaming(false);
       setTaskStep(0);
     }
@@ -334,16 +403,20 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
             <Code2 className="h-4 w-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-sm font-semibold tracking-tight">
                 Claude Code
               </h1>
-              <span className="rounded-full bg-[#D97757]/15 px-2 py-0.5 text-[10px] font-medium text-[#D97757]">
-                Architect Mode
-              </span>
+              {usage && (
+                <span className="rounded-full border border-[#34343B] bg-[#222228] px-2 py-0.5 text-[10px] font-medium text-[#D4D4D8]">
+                  {usage.planName || "Free"} ·{" "}
+                  {(usage.maxOutputTokens || 4096).toLocaleString()} tok ·{" "}
+                  {usage.messagesUsed ?? 0}/{usage.messagesLimit ?? 17} msgs
+                </span>
+              )}
             </div>
             <p className="hidden text-[11px] text-[#9A9AA0] sm:block">
-              Auto-expands prompts · Security &amp; 21st.dev UI · Live Preview
+              Architect Mode · Live Code Streaming · Multi-file &amp; Preview
             </p>
           </div>
         </div>
@@ -366,6 +439,16 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setConnectModalOpen(true)}
+            title="Connect Antigravity / Cursor / IDE"
+            className="flex items-center gap-1.5 rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#F5F5F5] hover:bg-[#2C2C32] sm:px-2.5 sm:py-1.5"
+          >
+            <Plug className="h-3.5 w-3.5 text-[#D97757]" />
+            <span className="hidden sm:inline">Connect IDE</span>
+          </button>
 
           {activeFile && (
             <>
@@ -428,8 +511,8 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
                 </p>
                 <p className="mt-1 text-[11px] leading-relaxed text-[#9A9AA0]">
                   Describe any website, dashboard, Node.js API, or 3D game.
-                  Claude automatically expands your idea with modern UI,
-                  interactivity &amp; security.
+                  Claude expands your prompt automatically and streams live code
+                  into the editor.
                 </p>
               </div>
             )}
@@ -452,7 +535,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
                     (m.updatedFiles && m.updatedFiles.length > 0
                       ? "Built project files in your workspace."
                       : isStreaming
-                        ? "Architecting & writing code..."
+                        ? "Streaming live code into editor..."
                         : "")}
                   {m.updatedFiles && m.updatedFiles.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -462,7 +545,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
                           type="button"
                           onClick={() => {
                             setActiveFileName(fname);
-                            setMobilePane("code");
+                            setMobilePane("preview");
                           }}
                           className="inline-flex items-center gap-1 rounded-md bg-[#2A2A30] px-2 py-1 text-[11px] font-medium text-[#D97757] hover:bg-[#34343C]"
                         >
@@ -481,8 +564,8 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
                 <div className="font-medium text-[#F5F5F5]">Task Observer</div>
                 {[
                   "Expanding prompt & architecture",
-                  "Writing secure production code",
-                  "Updating files & live preview",
+                  "Streaming live code into editor",
+                  "Updating live preview",
                 ].map((label, idx) => {
                   const stepNum = idx + 1;
                   const done = taskStep > stepNum;
@@ -530,18 +613,29 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
                 placeholder="Describe what you want to build..."
                 className="min-w-0 flex-1 resize-none bg-transparent text-xs text-[#F5F5F5] placeholder-[#8E8E96] outline-none"
               />
-              <button
-                type="submit"
-                disabled={!prompt.trim() || isStreaming}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#D97757] text-white disabled:opacity-40"
-              >
-                <ArrowUp className="h-3.5 w-3.5" />
-              </button>
+              {isStreaming ? (
+                <button
+                  type="button"
+                  onClick={() => abortRef.current?.abort()}
+                  title="Stop generation"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#383842] text-white hover:bg-[#484854]"
+                >
+                  <Square className="h-3 w-3 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!prompt.trim()}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#D97757] text-white disabled:opacity-40"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </form>
         </div>
 
-        {/* 2. Files + Code Editor Pane */}
+        {/* 2. Files + Live Code Editor Pane */}
         <div
           className={`${
             mobilePane === "code" ? "flex" : "hidden"
@@ -622,7 +716,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
           )}
         </div>
 
-        {/* 3. Live Preview Pane with Desktop / Mobile Toggle */}
+        {/* 3. Live Preview Pane */}
         <div
           className={`${
             mobilePane === "preview" ? "flex" : "hidden"
@@ -633,48 +727,129 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
               <Eye className="h-3.5 w-3.5 text-[#D97757]" />
               Live Preview
             </span>
-            <div className="flex items-center gap-1 rounded-lg border border-[#2E2E34] bg-[#141416] p-0.5">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setPreviewDevice("desktop")}
-                title="Desktop view"
-                className={`rounded p-1 ${
-                  previewDevice === "desktop"
-                    ? "bg-[#2C2C32] text-[#F5F5F5]"
-                    : "text-[#707078] hover:text-[#F5F5F5]"
-                }`}
+                onClick={() => setPreviewKey((k) => k + 1)}
+                title="Refresh preview"
+                className="rounded p-1 text-[#A0A0A0] hover:bg-[#2C2C32] hover:text-[#F5F5F5]"
               >
-                <Monitor className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setPreviewDevice("mobile")}
-                title="Mobile view"
-                className={`rounded p-1 ${
-                  previewDevice === "mobile"
-                    ? "bg-[#2C2C32] text-[#F5F5F5]"
-                    : "text-[#707078] hover:text-[#F5F5F5]"
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-              </button>
+              <div className="hidden items-center gap-1 rounded-lg border border-[#2E2E34] bg-[#141416] p-0.5 lg:flex">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice("desktop")}
+                  title="Desktop view"
+                  className={`rounded p-1 ${
+                    previewDevice === "desktop"
+                      ? "bg-[#2C2C32] text-[#F5F5F5]"
+                      : "text-[#707078] hover:text-[#F5F5F5]"
+                  }`}
+                >
+                  <Monitor className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice("mobile")}
+                  title="Mobile view"
+                  className={`rounded p-1 ${
+                    previewDevice === "mobile"
+                      ? "bg-[#2C2C32] text-[#F5F5F5]"
+                      : "text-[#707078] hover:text-[#F5F5F5]"
+                  }`}
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-1 items-center justify-center overflow-auto bg-[#101012]">
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#101012]">
             <iframe
+              key={previewKey}
               title="Claude Code Preview"
               srcDoc={previewHtml}
-              sandbox="allow-scripts allow-forms allow-popups"
+              sandbox="allow-scripts allow-forms allow-popups allow-modals"
               className={`border-0 bg-white transition-all ${
                 previewDevice === "mobile"
-                  ? "h-[92%] w-[375px] rounded-2xl border border-[#2E2E34] shadow-2xl"
+                  ? "h-full w-full lg:h-[92%] lg:w-[375px] lg:rounded-2xl lg:border lg:border-[#2E2E34] lg:shadow-2xl"
                   : "h-full w-full"
               }`}
             />
           </div>
         </div>
       </div>
+
+      {/* Connect External IDE Modal (Antigravity / Cursor / VS Code) */}
+      {connectModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setConnectModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#34343B] bg-[#1E1E22] p-5 text-xs text-[#F5F5F5] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Plug className="h-4 w-4 text-[#D97757]" />
+                <h2 className="text-sm font-semibold">
+                  Connect Antigravity / Cursor / VS Code
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConnectModalOpen(false)}
+                className="rounded-lg p-1 text-[#A0A0A0] hover:bg-[#2C2C32]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 leading-relaxed text-[#D4D4D8]">
+              <p>
+                External IDE API integration is included in{" "}
+                <strong className="text-[#D97757]">Pro (8,192 tokens)</strong>{" "}
+                and{" "}
+                <strong className="text-emerald-400">
+                  Ultra (13,000 tokens)
+                </strong>{" "}
+                plans. Usage shares your single account quota across web and
+                IDE.
+              </p>
+
+              <div className="rounded-xl border border-[#2E2E34] bg-[#141416] p-3">
+                <div className="font-medium text-[#F5F5F5]">
+                  Your Active Plan &amp; Token Limit
+                </div>
+                <div className="mt-1 text-[#A0A0A0]">
+                  Plan:{" "}
+                  <strong className="text-[#F5F5F5]">
+                    {usage?.planName || "Free"}
+                  </strong>{" "}
+                  · Output Limit:{" "}
+                  <strong className="text-[#F5F5F5]">
+                    {(usage?.maxOutputTokens || 4096).toLocaleString()} tokens
+                  </strong>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#2E2E34] bg-[#141416] p-3">
+                <div className="font-medium text-[#F5F5F5]">
+                  Quick Export to Local IDE / Godot / Unity
+                </div>
+                <p className="mt-1 text-[#A0A0A0]">
+                  Use the <strong>Download</strong> or <strong>Copy</strong>{" "}
+                  button in the top bar to drop generated HTML, Node.js,
+                  GDScript, or C# files directly into Antigravity, Godot, or
+                  Unity.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
