@@ -13,6 +13,8 @@ export type PlanConfig = {
   videoDownloadsPerDay: number;
   voiceoversPerDay: number;
   voiceMaxChars: number;
+  videoEditsPerDay: number;
+  videoEditMaxSeconds: number;
   storageBytes: number;
 };
 
@@ -28,6 +30,8 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     videoDownloadsPerDay: 3,
     voiceoversPerDay: 2,
     voiceMaxChars: 750,
+    videoEditsPerDay: 1,
+    videoEditMaxSeconds: 120,
     storageBytes: 150 * 1024 * 1024, // 150 MB
   },
   pro: {
@@ -41,6 +45,8 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     videoDownloadsPerDay: 30,
     voiceoversPerDay: 30,
     voiceMaxChars: 4000,
+    videoEditsPerDay: 10,
+    videoEditMaxSeconds: 300,
     storageBytes: 2 * 1024 * 1024 * 1024, // 2 GB
   },
   ultra: {
@@ -54,6 +60,8 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     videoDownloadsPerDay: 9999,
     voiceoversPerDay: 9999,
     voiceMaxChars: 12000,
+    videoEditsPerDay: 9999,
+    videoEditMaxSeconds: 900,
     storageBytes: 10 * 1024 * 1024 * 1024, // 10 GB
   },
 };

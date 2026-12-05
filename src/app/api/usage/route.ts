@@ -6,6 +6,7 @@ import { getUserPlanConfig } from "@/lib/plans";
 const DAILY_GUEST_IMAGE_LIMIT = 1;
 const DAILY_GUEST_VIDEO_LIMIT = 1;
 const DAILY_GUEST_VOICE_LIMIT = 1;
+const DAILY_GUEST_VIDEO_EDIT_LIMIT = 1;
 
 export async function GET(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
   let imagesUsed = 0;
   let videosUsed = 0;
   let voicesUsed = 0;
+  let videoEditsUsed = 0;
   let codeProjectsUsed = 0;
   let storageUsedBytes = 0;
 
@@ -36,7 +38,7 @@ export async function GET(req: NextRequest) {
     const db = await getMongoDb();
     if (db) {
       if (userId) {
-        const [msgDoc, imgDoc, vidDoc, voiceDoc, codeProjCount, storageDoc] =
+        const [msgDoc, imgDoc, vidDoc, voiceDoc, editDoc, codeProjCount, storageDoc] =
           await Promise.all([
             db.collection("usage_logs").findOne({ user_id: userId, date: today }),
             db
@@ -48,6 +50,9 @@ export async function GET(req: NextRequest) {
             db
               .collection("voice_usage_logs")
               .findOne({ key: `user:${userId}`, date: today }),
+            db
+              .collection("cowork_video_logs")
+              .findOne({ key: `user:${userId}`, date: today }),
             db.collection("code_projects").countDocuments({ owner_id: userId }),
             db.collection("user_storage").findOne({ owner_id: userId }),
           ]);
@@ -55,6 +60,7 @@ export async function GET(req: NextRequest) {
         imagesUsed = (imgDoc?.count as number) || 0;
         videosUsed = (vidDoc?.count as number) || 0;
         voicesUsed = (voiceDoc?.count as number) || 0;
+        videoEditsUsed = (editDoc?.count as number) || 0;
         codeProjectsUsed = codeProjCount || 0;
         storageUsedBytes = (storageDoc?.bytes_used as number) || 0;
       } else {
@@ -99,6 +105,9 @@ export async function GET(req: NextRequest) {
     videosLimit: userId ? plan.videoDownloadsPerDay : DAILY_GUEST_VIDEO_LIMIT,
     voicesUsed,
     voicesLimit: userId ? plan.voiceoversPerDay : DAILY_GUEST_VOICE_LIMIT,
+    videoEditsUsed,
+    videoEditsLimit: userId ? plan.videoEditsPerDay : DAILY_GUEST_VIDEO_EDIT_LIMIT,
+    videoEditMaxSeconds: userId ? plan.videoEditMaxSeconds : 120,
     storageUsedBytes,
     storageLimitBytes: plan.storageBytes,
   });

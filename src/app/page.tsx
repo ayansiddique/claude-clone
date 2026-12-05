@@ -16,6 +16,7 @@ import { AuthModal } from "@/components/AuthModal";
 import { ChatsView } from "@/components/ChatsView";
 import { ClaudeLogo } from "@/components/ClaudeLogo";
 import { CodeView } from "@/components/CodeView";
+import { CoworkVideoView } from "@/components/CoworkVideoView";
 import { LoginScreen } from "@/components/LoginScreen";
 import { MessageContent } from "@/components/MessageContent";
 import { PluginsView } from "@/components/PluginsView";
@@ -107,12 +108,14 @@ type ActiveView =
   | "plugins"
   | "chats"
   | "pricing"
-  | "code";
+  | "code"
+  | "cowork";
 
 export default function Home() {
   const [showLoginScreen, setShowLoginScreen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeView, setActiveView] = useState<ActiveView>("chat");
+  const [coworkPrompt, setCoworkPrompt] = useState<string>("");
   const [searchModalOpen, setSearchModalOpen] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -688,6 +691,17 @@ export default function Home() {
     const promptText = (overridePrompt ?? input).trim();
     if (!promptText && attachments.length === 0) return;
     if (isStreaming) return;
+
+    if (
+      /\b(edit\s*(my|this|the|a)?\s*v[ei]deo|v[ei]deo\s*edit|mute\s*v[ei]deo|remove\s*(v[ei]deo\s*)?voice|motion\s*graphics.*v[ei]deo|v[ei]deo.*edit\s*karo)\b/i.test(
+        promptText
+      )
+    ) {
+      setCoworkPrompt(promptText);
+      setInput("");
+      setActiveView("cowork");
+      return;
+    }
 
     // Guest limit: max 3 messages, no saving, show inline login prompt in chat on 4th
     if (!userEmail) {
@@ -1506,6 +1520,13 @@ export default function Home() {
             setSettingsOpen(true);
           }}
         />
+      ) : activeView === "cowork" ? (
+        <CoworkVideoView
+          selectedModel={selectedModel}
+          initialPrompt={coworkPrompt}
+          onClearInitialPrompt={() => setCoworkPrompt("")}
+          onUpgradeClick={() => setActiveView("pricing")}
+        />
       ) : activeView === "pricing" ? (
         <PricingView
           onBack={() => setActiveView("chat")}
@@ -1949,12 +1970,15 @@ export default function Home() {
                       )}
 
                       {!incognito && (
-                      <div className="hidden rounded-lg bg-[#202020] p-0.5 text-xs md:flex">
+                      <div className="flex rounded-lg bg-[#202020] p-0.5 text-xs">
                         <button
                           type="button"
-                          onClick={() => setChatMode("chat")}
+                          onClick={() => {
+                            setChatMode("chat");
+                            setActiveView("chat");
+                          }}
                           className={`rounded-md px-2.5 py-1 font-medium transition ${
-                            chatMode === "chat"
+                            chatMode === "chat" && activeView === "chat"
                               ? "bg-[#3B3B3B] text-[#F5F5F5]"
                               : "text-[#A0A0A0] hover:text-[#F5F5F5]"
                           }`}
@@ -1963,10 +1987,13 @@ export default function Home() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setChatMode("cowork")}
+                          onClick={() => {
+                            setChatMode("cowork");
+                            setActiveView("cowork");
+                          }}
                           className={`rounded-md px-2.5 py-1 font-medium transition ${
                             chatMode === "cowork"
-                              ? "bg-[#3B3B3B] text-[#F5F5F5]"
+                              ? "bg-[#D97757] text-white"
                               : "text-[#A0A0A0] hover:text-[#F5F5F5]"
                           }`}
                         >
