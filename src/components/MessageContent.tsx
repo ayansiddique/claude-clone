@@ -516,14 +516,12 @@ function VideoDownloaderCard({ url }: { url: string }) {
 }
 
 const VOICE_OPTIONS = [
-  { id: "tara", label: "Tara (Female · Warm)" },
-  { id: "leah", label: "Leah (Female · Clear)" },
-  { id: "jess", label: "Jess (Female · Energetic)" },
-  { id: "mia", label: "Mia (Female · Storyteller)" },
-  { id: "zoe", label: "Zoe (Female · Modern)" },
-  { id: "leo", label: "Leo (Male · Deep)" },
-  { id: "dan", label: "Dan (Male · Narrator)" },
-  { id: "zac", label: "Zac (Male · Crisp)" },
+  { id: "autumn", label: "Autumn (Female · Warm)" },
+  { id: "diana", label: "Diana (Female · Clear)" },
+  { id: "hannah", label: "Hannah (Female · Storyteller)" },
+  { id: "austin", label: "Austin (Male · Crisp)" },
+  { id: "daniel", label: "Daniel (Male · Deep Narrator)" },
+  { id: "troy", label: "Troy (Male · Dramatic)" },
 ];
 
 const TONE_OPTIONS = [
@@ -536,7 +534,7 @@ const TONE_OPTIONS = [
 
 function VoiceStudioCard({ initialText }: { initialText: string }) {
   const [scriptText, setScriptText] = useState(initialText);
-  const [voice, setVoice] = useState("tara");
+  const [voice, setVoice] = useState("autumn");
   const [tone, setTone] = useState("narration");
   const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -552,7 +550,7 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(scriptText);
     utterance.rate = tone === "energetic" || tone === "promo" ? 1.08 : tone === "calm" ? 0.92 : 1.0;
-    utterance.pitch = voice === "tara" || voice === "leah" || voice === "jess" || voice === "mia" || voice === "zoe" ? 1.08 : 0.92;
+    utterance.pitch = voice === "autumn" || voice === "diana" || voice === "hannah" ? 1.08 : 0.92;
     utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);

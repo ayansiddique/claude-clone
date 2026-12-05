@@ -119,7 +119,16 @@ export async function POST(req: NextRequest) {
       tone?: string;
     };
     const rawText = (body.text || "").trim();
-    const voice = (body.voice || "tara").trim().toLowerCase();
+    const rawVoice = (body.voice || "autumn").trim().toLowerCase();
+    const VALID_VOICES = new Set([
+      "autumn",
+      "diana",
+      "hannah",
+      "austin",
+      "daniel",
+      "troy",
+    ]);
+    const voice = VALID_VOICES.has(rawVoice) ? rawVoice : "autumn";
     const tone = (body.tone || "narration").trim().toLowerCase();
 
     if (!rawText) {
