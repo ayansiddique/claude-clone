@@ -15,6 +15,7 @@ import { ArtifactsView } from "@/components/ArtifactsView";
 import { AuthModal } from "@/components/AuthModal";
 import { ChatsView } from "@/components/ChatsView";
 import { ClaudeLogo } from "@/components/ClaudeLogo";
+import { CodeView } from "@/components/CodeView";
 import { LoginScreen } from "@/components/LoginScreen";
 import { MessageContent } from "@/components/MessageContent";
 import { PluginsView } from "@/components/PluginsView";
@@ -105,7 +106,8 @@ type ActiveView =
   | "artifacts"
   | "plugins"
   | "chats"
-  | "pricing";
+  | "pricing"
+  | "code";
 
 export default function Home() {
   const [showLoginScreen, setShowLoginScreen] = useState(false);
@@ -1039,9 +1041,9 @@ export default function Home() {
             </button>
 
             <button
-              onClick={() => setActiveView("pricing")}
+              onClick={() => setActiveView("code")}
               className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 outline-none transition ${
-                activeView === "pricing"
+                activeView === "code"
                   ? "bg-[#3B3B3B] text-[#F5F5F5]"
                   : "hover:bg-[#454545] hover:text-[#F5F5F5]"
               }`}
@@ -1050,8 +1052,8 @@ export default function Home() {
                 <Code2 className="h-4 w-4 text-[#D4D4D4]" strokeWidth={1.8} />
                 Code
               </span>
-              <span className="rounded bg-[#2A3B4D] px-1.5 py-0.5 text-[10px] font-medium text-[#6CA3E8]">
-                Upgrade
+              <span className="rounded bg-[#D97757]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#D97757]">
+                Beta
               </span>
             </button>
 
@@ -1480,6 +1482,11 @@ export default function Home() {
           onSelectConversation={handleSelectConversation}
           onDeleteConversations={handleDeleteMultipleConversations}
           onNewChat={handleNewChat}
+        />
+      ) : activeView === "code" ? (
+        <CodeView
+          selectedModel={selectedModel}
+          enabledPlugins={enabledPlugins}
         />
       ) : activeView === "pricing" ? (
         <PricingView
