@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -479,13 +480,32 @@ function VideoDownloaderCard({ url }: { url: string }) {
         <div className="mt-2.5 flex flex-col gap-2 rounded-lg bg-red-500/10 px-3 py-2.5 text-[11px] text-red-300 sm:flex-row sm:items-center sm:justify-between">
           <span>{errorMsg}</span>
           <a
-            href={`https://cobalt.tools/?u=${encodeURIComponent(url)}`}
+            href={
+              /youtube\.com|youtu\.be/i.test(url)
+                ? url
+                    .replace(/https?:\/\/(?:www\.)?youtube\.com/i, "https://ssyoutube.com")
+                    .replace(/https?:\/\/youtu\.be\/([\w-]+)/i, "https://ssyoutube.com/watch?v=$1")
+                : /instagram\.com/i.test(url)
+                  ? "https://snapinsta.app/"
+                  : /facebook\.com|fb\.watch/i.test(url)
+                    ? "https://fdown.net/"
+                    : `https://cobalt.tools/`
+            }
             target="_blank"
             rel="noreferrer"
+            onClick={() => {
+              navigator.clipboard?.writeText(url).catch(() => {});
+            }}
             className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-[#D97757] px-3 py-1.5 font-medium text-white hover:bg-[#c56849]"
           >
             <Download className="h-3 w-3" />
-            Download via Cobalt
+            {/youtube\.com|youtu\.be/i.test(url)
+              ? "Download YouTube"
+              : /instagram\.com/i.test(url)
+                ? "Copy & Open IG"
+                : /facebook\.com|fb\.watch/i.test(url)
+                  ? "Copy & Open FB"
+                  : "Open Downloader"}
           </a>
         </div>
       )}
