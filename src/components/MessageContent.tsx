@@ -264,9 +264,8 @@ function GeneratedImage({
         alt={prompt}
         onLoad={() => setStatus("ready")}
         onError={handleImgError}
-        className={`max-h-[460px] w-full object-contain bg-[#141414] ${
-          status === "ready" ? "block" : "hidden"
-        }`}
+        className={`max-h-[460px] w-full object-contain bg-[#141414] ${status === "ready" ? "block" : "hidden"
+          }`}
       />
       <div className="flex items-center justify-between px-3 py-2 font-sans text-xs text-[#A0A0A0]">
         <span className="truncate pr-3">{prompt}</span>
@@ -417,11 +416,10 @@ function VideoDownloaderCard({ url }: { url: string }) {
               type="button"
               disabled={status === "resolving" || status === "downloading"}
               onClick={() => setFormat("mp4")}
-              className={`rounded-md px-2 py-1 font-medium ${
-                format === "mp4"
-                  ? "bg-[#303030] text-[#F5F5F5]"
-                  : "text-[#A0A0A0] hover:text-[#F5F5F5]"
-              }`}
+              className={`rounded-md px-2 py-1 font-medium ${format === "mp4"
+                ? "bg-[#303030] text-[#F5F5F5]"
+                : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+                }`}
             >
               MP4
             </button>
@@ -429,11 +427,10 @@ function VideoDownloaderCard({ url }: { url: string }) {
               type="button"
               disabled={status === "resolving" || status === "downloading"}
               onClick={() => setFormat("mp3")}
-              className={`rounded-md px-2 py-1 font-medium ${
-                format === "mp3"
-                  ? "bg-[#303030] text-[#F5F5F5]"
-                  : "text-[#A0A0A0] hover:text-[#F5F5F5]"
-              }`}
+              className={`rounded-md px-2 py-1 font-medium ${format === "mp3"
+                ? "bg-[#303030] text-[#F5F5F5]"
+                : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+                }`}
             >
               MP3
             </button>
@@ -460,27 +457,26 @@ function VideoDownloaderCard({ url }: { url: string }) {
       {(status === "resolving" ||
         status === "downloading" ||
         status === "done") && (
-        <div className="mt-3">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-[#A0A0A0]">
-            <span>
-              {status === "resolving"
-                ? "Fetching video stream..."
-                : status === "done"
-                  ? "Download complete!"
-                  : `Downloading... ${downloadedMb} MB${totalMb ? ` / ${totalMb} MB` : ""}`}
-            </span>
-            <span className="font-semibold text-[#F5F5F5]">{progress}%</span>
+          <div className="mt-3">
+            <div className="mb-1 flex items-center justify-between text-[11px] text-[#A0A0A0]">
+              <span>
+                {status === "resolving"
+                  ? "Fetching video stream..."
+                  : status === "done"
+                    ? "Download complete!"
+                    : `Downloading... ${downloadedMb} MB${totalMb ? ` / ${totalMb} MB` : ""}`}
+              </span>
+              <span className="font-semibold text-[#F5F5F5]">{progress}%</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#171717]">
+              <div
+                className={`h-full rounded-full transition-all duration-200 ${status === "done" ? "bg-emerald-500" : "bg-[#D97757]"
+                  }`}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#171717]">
-            <div
-              className={`h-full rounded-full transition-all duration-200 ${
-                status === "done" ? "bg-emerald-500" : "bg-[#D97757]"
-              }`}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      )}
+        )}
 
       {status === "error" && errorMsg && (
         <div className="mt-2.5 flex flex-col gap-2 rounded-lg bg-red-500/10 px-3 py-2.5 text-[11px] text-red-300 sm:flex-row sm:items-center sm:justify-between">
@@ -489,8 +485,8 @@ function VideoDownloaderCard({ url }: { url: string }) {
             href={
               /youtube\.com|youtu\.be/i.test(url)
                 ? url
-                    .replace(/https?:\/\/(?:www\.)?youtube\.com/i, "https://ssyoutube.com")
-                    .replace(/https?:\/\/youtu\.be\/([\w-]+)/i, "https://ssyoutube.com/watch?v=$1")
+                  .replace(/https?:\/\/(?:www\.)?youtube\.com/i, "https://ssyoutube.com")
+                  .replace(/https?:\/\/youtu\.be\/([\w-]+)/i, "https://ssyoutube.com/watch?v=$1")
                 : /instagram\.com/i.test(url)
                   ? "https://snapinsta.app/"
                   : /facebook\.com|fb\.watch/i.test(url)
@@ -500,7 +496,7 @@ function VideoDownloaderCard({ url }: { url: string }) {
             target="_blank"
             rel="noreferrer"
             onClick={() => {
-              navigator.clipboard?.writeText(url).catch(() => {});
+              navigator.clipboard?.writeText(url).catch(() => { });
             }}
             className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-[#D97757] px-3 py-1.5 font-medium text-white hover:bg-[#c56849]"
           >
@@ -545,11 +541,37 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
   const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [needsTerms, setNeedsTerms] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const handleBrowserSpeak = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setErrMsg("Browser speech synthesis is not supported on this device.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(scriptText);
+    utterance.rate = tone === "energetic" || tone === "promo" ? 1.08 : tone === "calm" ? 0.92 : 1.0;
+    utterance.pitch = voice === "tara" || voice === "leah" || voice === "jess" || voice === "mia" || voice === "zoe" ? 1.08 : 0.92;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleStopSpeak = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
 
   const handleGenerate = async () => {
     if (!scriptText.trim()) return;
     setLoading(true);
     setErrMsg(null);
+    setNeedsTerms(false);
+    handleStopSpeak();
     if (audioUrl) {
       URL.revokeObjectURL(audioUrl);
       setAudioUrl(null);
@@ -564,7 +586,12 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
 
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || "Failed to generate voiceover.");
+        const msg = data.error || "Failed to generate voiceover.";
+        if (msg.toLowerCase().includes("terms") || msg.toLowerCase().includes("orpheus")) {
+          setNeedsTerms(true);
+          handleBrowserSpeak();
+        }
+        throw new Error(msg);
       }
 
       const blob = await res.blob();
@@ -644,15 +671,36 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={handleGenerate}
-          disabled={loading || !scriptText.trim()}
-          className="flex items-center gap-1.5 rounded-lg bg-[#D97757] px-4 py-2 font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
-        >
-          <Mic className="h-3.5 w-3.5" />
-          {loading ? "Generating Voice..." : "Generate Voice"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={loading || !scriptText.trim()}
+            className="flex items-center gap-1.5 rounded-lg bg-[#D97757] px-4 py-2 font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+          >
+            <Mic className="h-3.5 w-3.5" />
+            {loading ? "Generating Voice..." : "Generate Voice"}
+          </button>
+
+          {isSpeaking ? (
+            <button
+              type="button"
+              onClick={handleStopSpeak}
+              className="flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
+            >
+              Stop Preview
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleBrowserSpeak}
+              disabled={!scriptText.trim()}
+              className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#D4D4D8] hover:bg-[#2A2A2A] disabled:opacity-50"
+            >
+              Instant Preview
+            </button>
+          )}
+        </div>
 
         {audioUrl && (
           <a
@@ -671,9 +719,23 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
       )}
 
       {errMsg && (
-        <p className="mt-2.5 rounded-lg bg-red-500/10 px-3 py-2 text-[11px] text-red-400">
-          {errMsg}
-        </p>
+        <div className="mt-2.5 rounded-lg bg-red-500/10 px-3 py-2 text-[11px] text-red-300">
+          <p>{errMsg}</p>
+          {needsTerms && (
+            <p className="mt-1 text-[#D4D4D8]">
+              Playing instant browser voice preview. To unlock studio WAV downloads,{" "}
+              <a
+                href="https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#D97757] underline"
+              >
+                accept Orpheus terms once on Groq Console
+              </a>
+              .
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

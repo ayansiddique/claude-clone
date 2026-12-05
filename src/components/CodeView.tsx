@@ -143,7 +143,10 @@ Mandatory Standards:
 4. Output Format:
    - Wrap single-file websites/UIs/games in <artifact title="App" type="html" language="html">...</artifact>.
    - Wrap multi-file apps in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
-   - Keep your chat explanation concise (2-3 short bullet points).`;
+   - Keep your chat explanation concise (2-3 short bullet points).
+5. Incremental Editing Rule (CRITICAL):
+   - When "Current Workspace Files" already contains existing code, you MUST preserve the existing layout, branding, working features, scripts, and styles.
+   - ONLY modify, fix, or add the specific sections/features the user requested — NEVER discard or rewrite the website from scratch unless the user explicitly asks for a full redesign or new site.`;
 
 export function CodeView({
   selectedModel,
@@ -340,7 +343,7 @@ export function CodeView({
     setTaskStep(1);
 
     const compressedContext = activeFile
-      ? `Current Workspace Files: ${files.map((f) => f.name).join(", ")}\nActive File (${activeFile.name}):\n\`\`\`${activeFile.language}\n${activeFile.content.slice(0, 3500)}\n\`\`\``
+      ? `Current Workspace Files: ${files.map((f) => f.name).join(", ")}\n[EDIT EXISTING PROJECT — Preserve all existing design, branding, and working features unless asked to change. Apply the requested update to the existing file(s) and output the full updated file(s).]\nActive File (${activeFile.name}):\n\`\`\`${activeFile.language}\n${activeFile.content.slice(0, 24000)}\n\`\`\``
       : "Workspace is currently empty.";
 
     const controller = new AbortController();
@@ -658,6 +661,58 @@ export function CodeView({
               </button>
             </>
           )}
+        </div>
+      </div>
+
+      {/* Mobile Saved Projects Bar */}
+      <div className="flex items-center justify-between gap-2 border-b border-[#2A2A2E] bg-[#161619] px-3 py-1.5 md:hidden">
+        <span className="text-[11px] text-[#9A9AA0]">Project:</span>
+        <div className="flex flex-1 items-center justify-end gap-1.5">
+          <select
+            value={activeProjectId}
+            onChange={(e) => {
+              const chosen = projects.find((p) => p.id === e.target.value);
+              if (!chosen) return;
+              setActiveProjectId(chosen.id);
+              setProjectTitle(chosen.title);
+              setFiles(chosen.files || []);
+              setMessages(chosen.messages || []);
+              setActiveFileName(chosen.files?.[0]?.name || "");
+              setPreviewKey((k) => k + 1);
+            }}
+            className="max-w-[180px] flex-1 rounded-lg border border-[#2E2E34] bg-[#222226] px-2 py-1 text-xs text-[#F5F5F5] outline-none"
+          >
+            {!projects.some((p) => p.id === activeProjectId) && (
+              <option value={activeProjectId}>{projectTitle}</option>
+            )}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              const limit = usage?.codeProjectsLimit ?? 3;
+              if (projects.length >= limit) {
+                window.alert(
+                  `Project limit reached (${projects.length}/${limit}). Delete an old project or upgrade to Pro/Ultra.`
+                );
+                return;
+              }
+              const newId = `proj-${Date.now()}`;
+              setActiveProjectId(newId);
+              setProjectTitle("Untitled Project");
+              setFiles([]);
+              setMessages([]);
+              setActiveFileName("");
+            }}
+            title="New saved project"
+            className="rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#F5F5F5] hover:bg-[#2C2C32]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
