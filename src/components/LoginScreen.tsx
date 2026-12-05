@@ -89,6 +89,14 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
         if (data.session) {
           setInfo("Account created! Signed in.");
           onAuthSuccess();
+        } else if (
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          setError(
+            "This Gmail already has an account. Switch to the 'Sign In' tab (or click 'Sign in with Gmail OTP')."
+          );
         } else {
           setOtpStage("signup");
           setInfo(

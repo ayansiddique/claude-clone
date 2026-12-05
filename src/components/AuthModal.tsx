@@ -86,6 +86,14 @@ export function AuthModal({ open, onClose, onAuthSuccess }: Props) {
           setMessage("Account created! Signed in.");
           onAuthSuccess();
           onClose();
+        } else if (
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          setError(
+            "This Gmail already has an account. Please switch to Sign In."
+          );
         } else {
           setNeedsOtp(true);
           setMessage("Verification code sent to your Gmail. Enter the 6-digit OTP below.");
