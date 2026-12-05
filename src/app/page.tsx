@@ -116,6 +116,7 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeView, setActiveView] = useState<ActiveView>("chat");
   const [coworkPrompt, setCoworkPrompt] = useState<string>("");
+  const [coworkFile, setCoworkFile] = useState<File | null>(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -618,8 +619,21 @@ export default function Home() {
 
     const parsed: Attachment[] = [];
     for (const file of files) {
-      if (file.size > 10 * 1024 * 1024) {
-        alert(`${file.name} is larger than 10MB.`);
+      if (
+        file.type.startsWith("video/") ||
+        /\.(mp4|mov|webm|m4v|avi)$/i.test(file.name)
+      ) {
+        setCoworkFile(file);
+        setActiveView("cowork");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        setPlusMenuOpen(false);
+        return;
+      }
+
+      if (file.size > 3.2 * 1024 * 1024) {
+        alert(
+          `${file.name} is larger than 3.2MB (chat attachment limit). For videos, use Cowork Video Studio.`
+        );
         continue;
       }
 
@@ -1524,7 +1538,9 @@ export default function Home() {
         <CoworkVideoView
           selectedModel={selectedModel}
           initialPrompt={coworkPrompt}
+          initialFile={coworkFile}
           onClearInitialPrompt={() => setCoworkPrompt("")}
+          onClearInitialFile={() => setCoworkFile(null)}
           onUpgradeClick={() => setActiveView("pricing")}
         />
       ) : activeView === "pricing" ? (
@@ -1728,7 +1744,7 @@ export default function Home() {
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept="image/*,.pdf,.txt,.md,.js,.ts,.tsx,.py,.json,.csv,.html,.css"
+                        accept="image/*,video/*,.pdf,.txt,.md,.js,.ts,.tsx,.py,.json,.csv,.html,.css"
                         onChange={handleFileUpload}
                         className="hidden"
                       />
@@ -2496,7 +2512,7 @@ export default function Home() {
                         ref={fileInputRef}
                         type="file"
                         multiple
-                        accept="image/*,.pdf,.txt,.md,.js,.ts,.tsx,.py,.json,.csv,.html,.css"
+                        accept="image/*,video/*,.pdf,.txt,.md,.js,.ts,.tsx,.py,.json,.csv,.html,.css"
                         onChange={handleFileUpload}
                         className="hidden"
                       />

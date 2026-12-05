@@ -43,7 +43,9 @@ type UsageData = {
 type Props = {
   selectedModel: string;
   initialPrompt?: string;
+  initialFile?: File | null;
   onClearInitialPrompt?: () => void;
+  onClearInitialFile?: () => void;
   onUpgradeClick?: () => void;
 };
 
@@ -295,7 +297,9 @@ function drawEditedFrame(
 export function CoworkVideoView({
   selectedModel,
   initialPrompt,
+  initialFile,
   onClearInitialPrompt,
+  onClearInitialFile,
   onUpgradeClick,
 }: Props) {
   const [usage, setUsage] = useState<UsageData | null>(null);
@@ -402,16 +406,27 @@ export function CoworkVideoView({
     exporting,
   ]);
 
-  const handleVideoUpload = (file: File | undefined) => {
-    if (!file) return;
-    setErrorMsg(null);
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
-    const url = URL.createObjectURL(file);
-    setVideoUrl(url);
-    setVideoName(file.name);
-    setPlaying(false);
-    setCurrentTime(0);
-  };
+  const handleVideoUpload = useCallback(
+    (file: File | undefined) => {
+      if (!file) return;
+      setErrorMsg(null);
+      setVideoUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(file);
+      });
+      setVideoName(file.name);
+      setPlaying(false);
+      setCurrentTime(0);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (initialFile) {
+      handleVideoUpload(initialFile);
+      onClearInitialFile?.();
+    }
+  }, [initialFile, handleVideoUpload, onClearInitialFile]);
 
   const handleAudioUpload = (file: File | undefined) => {
     if (!file) return;
@@ -992,12 +1007,14 @@ export function CoworkVideoView({
             )}
           </div>
 
-          {/* Hidden media elements */}
+          {/* Media elements (1x1 opacity-0 instead of display:none so mobile browsers decode frames) */}
           {videoUrl && (
             <video
               ref={videoRef}
               src={videoUrl}
+              muted={muteOriginal}
               playsInline
+              preload="auto"
               onLoadedMetadata={(e) => {
                 const d = e.currentTarget.duration || 0;
                 setDuration(d);
@@ -1011,7 +1028,7 @@ export function CoworkVideoView({
                 setPlaying(false);
                 audioRef.current?.pause();
               }}
-              className="hidden"
+              className="pointer-events-none absolute h-px w-px opacity-0"
             />
           )}
           {audioUrl && <audio ref={audioRef} src={audioUrl} className="hidden" />}
