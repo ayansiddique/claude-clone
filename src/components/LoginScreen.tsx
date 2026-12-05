@@ -12,9 +12,11 @@ type Props = {
 };
 
 export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [step, setStep] = useState<"email" | "password">("email");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpStage, setOtpStage] = useState<"none" | "signup" | "email">("none");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -40,49 +42,94 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
     setError(null);
     setInfo(null);
 
-    if (step === "email") {
-      if (!email.trim()) return;
-      const check = validateSignupEmail(email);
-      if (!check.ok) {
-        setError(check.error || "Invalid email address.");
-        return;
-      }
-      setStep("password");
+    const check = validateSignupEmail(email);
+    if (!check.ok) {
+      setError(check.error || "Only @gmail.com emails are allowed.");
       return;
     }
 
     const supabase = createClient();
     if (!supabase) {
       setError(
-        "Google sign-in is unavailable because Supabase environment variables are missing in this build."
+        "Sign-in is unavailable because Supabase environment variables are missing in this build."
       );
       return;
     }
 
     setLoading(true);
     try {
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (signInErr) {
-        const check = validateSignupEmail(email);
-        if (!check.ok) {
-          throw new Error(check.error || "Temporary emails are not allowed.");
-        }
-        // Try creating account if user doesn't exist yet
-        const { error: signUpErr } = await supabase.auth.signUp({
-          email,
-          password,
+      if (otpStage !== "none") {
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: email.trim().toLowerCase(),
+          token: otpCode.trim(),
+          type: otpStage === "signup" ? "signup" : "email",
         });
-        if (signUpErr) throw signInErr;
-        setInfo("Account created! Signed in.");
+        if (verifyErr) throw verifyErr;
+        onAuthSuccess();
+        return;
       }
 
-      onAuthSuccess();
+      if (authMode === "signin") {
+        const { error: signInErr } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
+        if (signInErr) throw signInErr;
+        onAuthSuccess();
+      } else {
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+          },
+        });
+        if (signUpErr) throw signUpErr;
+
+        if (data.session) {
+          setInfo("Account created! Signed in.");
+          onAuthSuccess();
+        } else {
+          setOtpStage("signup");
+          setInfo(
+            "Verification email & OTP sent to your Gmail. Enter the 6-digit code or click the link in your inbox."
+          );
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendLoginOtp = async () => {
+    setError(null);
+    setInfo(null);
+    const check = validateSignupEmail(email);
+    if (!check.ok) {
+      setError(check.error || "Only @gmail.com emails are allowed.");
+      return;
+    }
+    const supabase = createClient();
+    if (!supabase) {
+      setError("Supabase is not configured.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: email.trim().toLowerCase(),
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (otpErr) throw otpErr;
+      setOtpStage("email");
+      setInfo("6-digit OTP / login link sent to your Gmail!");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send OTP.");
     } finally {
       setLoading(false);
     }
@@ -164,26 +211,71 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
               <div className="h-px flex-1 bg-[#2E2D2A]" />
             </div>
 
+            <div className="mb-3 flex rounded-xl border border-[#34322E] bg-[#201F1C] p-1 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setOtpStage("none");
+                  setError(null);
+                  setInfo(null);
+                }}
+                className={`flex-1 rounded-lg py-1.5 transition ${
+                  authMode === "signin"
+                    ? "bg-[#34322E] text-[#F2F0E9]"
+                    : "text-[#8E8A81] hover:text-[#F2F0E9]"
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signup");
+                  setOtpStage("none");
+                  setError(null);
+                  setInfo(null);
+                }}
+                className={`flex-1 rounded-lg py-1.5 transition ${
+                  authMode === "signup"
+                    ? "bg-[#34322E] text-[#F2F0E9]"
+                    : "text-[#8E8A81] hover:text-[#F2F0E9]"
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+
             <form onSubmit={handleEmailContinue} className="space-y-3">
               <input
                 type="email"
                 required
+                disabled={otpStage !== "none"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
-                className="w-full rounded-xl border border-[#34322E] bg-[#262523] px-3.5 py-2.5 text-sm text-[#F2F0E9] outline-none placeholder:text-[#7D7A72] focus:border-[#D97757]"
+                placeholder="yourname@gmail.com"
+                className="w-full rounded-xl border border-[#34322E] bg-[#262523] px-3.5 py-2.5 text-sm text-[#F2F0E9] outline-none placeholder:text-[#7D7A72] focus:border-[#D97757] disabled:opacity-60"
               />
 
-              {step === "password" && (
+              {otpStage === "none" ? (
                 <input
                   type="password"
                   required
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password (min 6 chars)"
-                  autoFocus
+                  placeholder="Password (min 6 chars)"
                   className="w-full rounded-xl border border-[#34322E] bg-[#262523] px-3.5 py-2.5 text-sm text-[#F2F0E9] outline-none placeholder:text-[#7D7A72] focus:border-[#D97757]"
+                />
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="Enter 6-digit OTP code from Gmail"
+                  autoFocus
+                  className="w-full rounded-xl border border-[#34322E] bg-[#262523] px-3.5 py-2.5 text-center text-sm tracking-widest text-[#F2F0E9] outline-none placeholder:tracking-normal placeholder:text-[#7D7A72] focus:border-[#D97757]"
                 />
               )}
 
@@ -204,11 +296,37 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
                 className="w-full rounded-xl bg-[#F2F0E9] py-2.5 text-sm font-medium text-[#191918] transition hover:bg-white disabled:opacity-50"
               >
                 {loading
-                  ? "Signing in..."
-                  : step === "email"
-                    ? "Continue with email"
-                    : "Sign in / Create account"}
+                  ? "Please wait..."
+                  : otpStage !== "none"
+                    ? "Verify OTP & Continue"
+                    : authMode === "signin"
+                      ? "Sign In"
+                      : "Create Account (Gmail OTP)"}
               </button>
+
+              {authMode === "signin" && otpStage === "none" && (
+                <button
+                  type="button"
+                  onClick={handleSendLoginOtp}
+                  disabled={loading}
+                  className="w-full rounded-xl border border-[#34322E] bg-transparent py-2 text-xs font-medium text-[#B8B4AA] transition hover:bg-[#262523] hover:text-white disabled:opacity-50"
+                >
+                  Sign in with Gmail OTP instead
+                </button>
+              )}
+
+              {otpStage !== "none" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpStage("none");
+                    setOtpCode("");
+                  }}
+                  className="w-full text-center text-xs text-[#8E8A81] underline hover:text-white"
+                >
+                  Change email or password
+                </button>
+              )}
             </form>
 
             <p className="mt-4 text-[11px] text-[#7D7A72]">

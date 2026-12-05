@@ -15,6 +15,8 @@ export function AuthModal({ open, onClose, onAuthSuccess }: Props) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [needsOtp, setNeedsOtp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,25 +53,46 @@ export function AuthModal({ open, onClose, onAuthSuccess }: Props) {
       return;
     }
 
+    const check = validateSignupEmail(email);
+    if (!check.ok) {
+      setError(check.error || "Only @gmail.com emails are allowed.");
+      return;
+    }
+
     setLoading(true);
     try {
+      if (needsOtp) {
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: email.trim().toLowerCase(),
+          token: otpCode.trim(),
+          type: "signup",
+        });
+        if (verifyErr) throw verifyErr;
+        onAuthSuccess();
+        onClose();
+        return;
+      }
+
       if (mode === "signup") {
-        const check = validateSignupEmail(email);
-        if (!check.ok) {
-          setError(check.error || "Invalid email address.");
-          setLoading(false);
-          return;
-        }
-        const { error: signUpError } = await supabase.auth.signUp({
-          email,
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
           password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+          },
         });
         if (signUpError) throw signUpError;
-        setMessage("Account created! Check your email or sign in now.");
-        onAuthSuccess();
+        if (data.session) {
+          setMessage("Account created! Signed in.");
+          onAuthSuccess();
+          onClose();
+        } else {
+          setNeedsOtp(true);
+          setMessage("Verification code sent to your Gmail. Enter the 6-digit OTP below.");
+        }
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
+          email: email.trim().toLowerCase(),
           password,
         });
         if (signInError) throw signInError;
@@ -142,24 +165,40 @@ export function AuthModal({ open, onClose, onAuthSuccess }: Props) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="yourname@gmail.com"
               className="w-full rounded-xl border border-[#DEDAD0] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#D97757] dark:border-[#35332D] dark:bg-[#262521] dark:text-white"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#5C5951] dark:text-[#B3AFA5]">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full rounded-xl border border-[#DEDAD0] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#D97757] dark:border-[#35332D] dark:bg-[#262521] dark:text-white"
-            />
-          </div>
+          {needsOtp ? (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#5C5951] dark:text-[#B3AFA5]">
+                Gmail OTP Code
+              </label>
+              <input
+                type="text"
+                required
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value)}
+                placeholder="Enter 6-digit OTP"
+                className="w-full rounded-xl border border-[#DEDAD0] bg-white px-3.5 py-2.5 text-center text-sm tracking-widest outline-none focus:border-[#D97757] dark:border-[#35332D] dark:bg-[#262521] dark:text-white"
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#5C5951] dark:text-[#B3AFA5]">
+                Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-[#DEDAD0] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#D97757] dark:border-[#35332D] dark:bg-[#262521] dark:text-white"
+              />
+            </div>
+          )}
 
           {error && (
             <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">
@@ -179,9 +218,11 @@ export function AuthModal({ open, onClose, onAuthSuccess }: Props) {
           >
             {loading
               ? "Please wait..."
-              : mode === "signin"
-                ? "Sign In"
-                : "Sign Up"}
+              : needsOtp
+                ? "Verify OTP"
+                : mode === "signin"
+                  ? "Sign In"
+                  : "Sign Up"}
           </button>
         </form>
 

@@ -6,6 +6,30 @@ import { getUserPlanConfig } from "@/lib/plans";
 const DAILY_GUEST_IMAGE_LIMIT = 1;
 const memoryImageUsage = new Map<string, number>();
 
+function getCloudflareAccounts(): Array<{ id: string; token: string }> {
+  const accounts: Array<{ id: string; token: string }> = [];
+  const seen = new Set<string>();
+
+  const multi = (process.env.CLOUDFLARE_ACCOUNTS || "").trim();
+  if (multi) {
+    for (const pair of multi.split(",")) {
+      const [id, token] = pair.split(":").map((s) => s.trim());
+      if (id && token && !seen.has(id)) {
+        seen.add(id);
+        accounts.push({ id, token });
+      }
+    }
+  }
+
+  const singleId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const singleToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  if (singleId && singleToken && !seen.has(singleId)) {
+    accounts.push({ id: singleId, token: singleToken });
+  }
+
+  return accounts;
+}
+
 function getDimensions(aspect: string | null): { width: number; height: number } {
   if (aspect === "16:9") return { width: 1280, height: 720 };
   if (aspect === "9:16") return { width: 720, height: 1280 };
@@ -97,11 +121,14 @@ export async function GET(req: NextRequest) {
   }
 
   const { width, height } = getDimensions(aspect);
-  const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
-  const cfToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  const cfAccounts = getCloudflareAccounts();
+  const enhancedPrompt =
+    prompt.length < 80
+      ? `${prompt}, ultra detailed, crisp lighting, sharp focus, 8k photorealistic quality`
+      : prompt;
 
-  // 1. Primary: Cloudflare Workers AI (@cf/leonardo/lucid-origin) — true 16:9 / 9:16 / 1:1 in ~4.8s
-  if (cfAccountId && cfToken) {
+  // 1. Primary: Rotate across configured Cloudflare Workers AI accounts
+  for (const { id: cfAccountId, token: cfToken } of cfAccounts) {
     try {
       const lucidRes = await fetch(
         `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/@cf/leonardo/lucid-origin`,
@@ -111,7 +138,13 @@ export async function GET(req: NextRequest) {
             Authorization: `Bearer ${cfToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ prompt, width, height, num_steps: 20 }),
+          body: JSON.stringify({
+            prompt: enhancedPrompt,
+            width,
+            height,
+            num_steps: 28,
+            guidance: 7.5,
+          }),
         }
       );
 
@@ -158,7 +191,7 @@ export async function GET(req: NextRequest) {
             Authorization: `Bearer ${cfToken}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ prompt, steps: 8 }),
+          body: JSON.stringify({ prompt: enhancedPrompt, steps: 8 }),
         }
       );
 
