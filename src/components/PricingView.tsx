@@ -147,12 +147,12 @@ export function PricingView({
             <ul className="space-y-3 text-xs text-[#A0A0A0]">
               {[
                 "17 messages / day (3 for guests)",
+                "4,096 output tokens per reply",
                 "5 HD AI images / day (16:9, 9:16, 1:1)",
-                "3 video downloads / day (YT, IG, TikTok, FB)",
+                "3 video downloads / day (TikTok, YT, IG, FB)",
+                "2 AI voiceovers / day (~1 min script)",
                 "150 MB cloud chat & artifact storage",
-                "All 18+ built-in Skills & Plugins",
-                "Built-in Web Search & YouTube Analysis",
-                "Live HTML & SVG Artifact Previews",
+                "All 19+ built-in Skills & Plugins",
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A0A0A0]" />
@@ -194,12 +194,12 @@ export function PricingView({
             <ul className="space-y-3 text-xs text-[#A0A0A0]">
               {[
                 "200 messages / day (priority speed)",
+                "8,192 output tokens per reply",
                 "50 HD AI images / day (studio quality)",
                 "30 video downloads / day (MP4 & MP3)",
+                "30 AI voiceovers / day (~5 min script)",
                 "2 GB cloud storage & unlimited projects",
-                "Full Claude Code web workspace",
-                "Custom API & Webhook Connectors",
-                "Extended Thinking & deep debugging",
+                "Full Claude Code + Antigravity IDE access",
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97757]" />
@@ -236,12 +236,12 @@ export function PricingView({
             <ul className="space-y-3 text-xs text-[#A0A0A0]">
               {[
                 "Unlimited messages & zero cooldown",
+                "13,000 output tokens per reply (Max power)",
                 "Unlimited HD AI images (16:9 / 9:16 / 1:1)",
                 "Unlimited video downloads (MP4 & MP3)",
+                "Unlimited AI voiceovers (long scripts)",
                 "10 GB cloud storage & team sharing",
-                "Claude Code + Godot / Unity / Unreal bridge",
-                "Bring Your Own Key (BYOK) multi-provider",
-                "Priority 24/7 support & early features",
+                "Claude Code + Antigravity + Godot/Unity bridge",
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F5F5F5]" />

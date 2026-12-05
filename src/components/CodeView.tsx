@@ -14,7 +14,6 @@ import {
   FolderOpen,
   Loader2,
   Plus,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 
@@ -28,6 +27,7 @@ type CodeMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
+  updatedFiles?: string[];
 };
 
 type Props = {
@@ -35,35 +35,9 @@ type Props = {
   enabledPlugins: Record<string, boolean>;
 };
 
-const STARTER_FILES: CodeFile[] = [
-  {
-    name: "index.html",
-    language: "html",
-    content: `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Claude Code Workspace</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="min-h-screen bg-[#0f0f11] text-white flex items-center justify-center p-6">
-  <div class="max-w-lg w-full rounded-2xl border border-white/10 bg-white/5 p-8 text-center backdrop-blur">
-    <div class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#D97757]/20 text-[#D97757] text-xl font-bold">&lt;/&gt;</div>
-    <h1 class="text-2xl font-semibold tracking-tight">Claude Code Workspace</h1>
-    <p class="mt-2 text-sm text-zinc-400">
-      Ask Claude on the left to build any website, landing page, UI component, or 3D Three.js game — edit files here and see live preview instantly.
-    </p>
-  </div>
-</body>
-</html>`,
-  },
-];
-
 function parseFilesFromReply(text: string): CodeFile[] {
   const files: CodeFile[] = [];
 
-  // 1. Check <artifact ...>...</artifact>
   const artMatch = text.match(
     /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/i
   );
@@ -78,7 +52,6 @@ function parseFilesFromReply(text: string): CodeFile[] {
     return files;
   }
 
-  // 2. Check ```lang ... ``` blocks
   const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
   let match: RegExpExecArray | null;
   let idx = 1;
@@ -104,9 +77,16 @@ function parseFilesFromReply(text: string): CodeFile[] {
   return files;
 }
 
+function stripRawCodeFromChat(text: string): string {
+  return text
+    .replace(/<artifact[\s\S]*?(?:<\/artifact>|$)/gi, "")
+    .replace(/```[\s\S]*?(?:```|$)/g, "")
+    .trim();
+}
+
 export function CodeView({ selectedModel, enabledPlugins }: Props) {
-  const [files, setFiles] = useState<CodeFile[]>(STARTER_FILES);
-  const [activeFileName, setActiveFileName] = useState<string>("index.html");
+  const [files, setFiles] = useState<CodeFile[]>([]);
+  const [activeFileName, setActiveFileName] = useState<string>("");
   const [mobilePane, setMobilePane] = useState<"chat" | "code" | "preview">(
     "chat"
   );
@@ -117,8 +97,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
   const [copied, setCopied] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const activeFile =
-    files.find((f) => f.name === activeFileName) || files[0] || STARTER_FILES[0];
+  const activeFile = files.find((f) => f.name === activeFileName) || files[0];
 
   const previewHtml = useMemo(() => {
     const htmlFile = files.find((f) => f.name.endsWith(".html"));
@@ -147,11 +126,15 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
       return `<!DOCTYPE html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#171717;">${svgFile.content}</body></html>`;
     }
 
-    return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#171717;color:#a0a0a0;font-family:sans-serif;font-size:14px;">Preview is available for HTML &amp; SVG files. View your ${activeFile.name} code in the Editor tab.</body></html>`;
-  }, [files, activeFile.name]);
+    if (!activeFile) {
+      return `<!DOCTYPE html><html><body style="margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#171717;color:#737373;font-family:sans-serif;font-size:13px;">Live preview will appear here once code is generated.</body></html>`;
+    }
 
-  const handleSend = async (overridePrompt?: string) => {
-    const text = (overridePrompt ?? prompt).trim();
+    return `<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#171717;color:#a0a0a0;font-family:sans-serif;font-size:13px;">Preview is available for HTML &amp; SVG files. View ${activeFile.name} in the Editor.</body></html>`;
+  }, [files, activeFile]);
+
+  const handleSend = async () => {
+    const text = prompt.trim();
     if (!text || isStreaming) return;
 
     setPrompt("");
@@ -169,8 +152,9 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
     setIsStreaming(true);
     setTaskStep(1);
 
-    // Headroom-style compressed context: only send current active file + short summary
-    const compressedContext = `Current Workspace File (${activeFile.name}):\n\`\`\`${activeFile.language}\n${activeFile.content.slice(0, 3500)}\n\`\`\``;
+    const compressedContext = activeFile
+      ? `Current Workspace File (${activeFile.name}):\n\`\`\`${activeFile.language}\n${activeFile.content.slice(0, 3500)}\n\`\`\``
+      : "Workspace is currently empty.";
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -184,7 +168,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
           model: selectedModel,
           enabledPlugins,
           systemPrompt:
-            "You are Claude Code inside a live web coding workspace. When the user asks to build, edit, or fix code/UI/games, ALWAYS output complete, clean, production-ready standalone code inside an <artifact title=\"Workspace\" type=\"html\" language=\"html\">...</artifact> tag (or fenced code blocks for GDScript/C#/Python/TS). Keep explanations brief.",
+            "You are Claude Code inside a live web coding workspace. When the user asks to build, edit, or fix code/UI/games, ALWAYS output complete, clean, production-ready standalone code inside an <artifact title=\"Workspace\" type=\"html\" language=\"html\">...</artifact> tag (or fenced code blocks for GDScript/C#/Python/TS). Keep explanations brief (1-2 sentences).",
           messages: [
             ...messages.slice(-4).map((m) => ({
               role: m.role,
@@ -253,6 +237,13 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
           return next;
         });
         setActiveFileName(extracted[0].name);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, updatedFiles: extracted.map((f) => f.name) }
+              : m
+          )
+        );
       }
     } catch (err) {
       const msg =
@@ -269,7 +260,9 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
   };
 
   const handleAddFile = () => {
-    const name = window.prompt("New file name (e.g. styles.css, script.js, player.gd):");
+    const name = window.prompt(
+      "New file name (e.g. index.html, styles.css, player.gd):"
+    );
     if (!name || !name.trim()) return;
     const clean = name.trim();
     if (files.some((f) => f.name === clean)) {
@@ -282,6 +275,7 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
   };
 
   const handleDownloadActive = () => {
+    if (!activeFile) return;
     const blob = new Blob([activeFile.content], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -300,70 +294,77 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#171717] text-[#F5F5F5]">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#343434] bg-[#1B1B1B] px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#343434] bg-[#1B1B1B] px-3 py-2.5 sm:px-4">
         <div className="flex items-center gap-2.5">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#D97757]/15 text-[#D97757]">
             <Code2 className="h-4 w-4" />
           </div>
           <div>
             <h1 className="text-sm font-semibold">Claude Code</h1>
-            <p className="text-[11px] text-[#A0A0A0]">
+            <p className="hidden text-[11px] text-[#A0A0A0] sm:block">
               AI Workspace · Live Editor &amp; Preview
             </p>
           </div>
         </div>
 
-        {/* Mobile Pane Switcher */}
-        <div className="flex rounded-lg border border-[#343434] bg-[#141414] p-0.5 text-xs lg:hidden">
-          {(["chat", "code", "preview"] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setMobilePane(p)}
-              className={`rounded-md px-2.5 py-1 capitalize ${
-                mobilePane === p
-                  ? "bg-[#D97757] text-white"
-                  : "text-[#A0A0A0]"
-              }`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
+        <div className="flex items-center gap-1.5">
+          {/* Mobile Pane Switcher */}
+          <div className="flex rounded-lg border border-[#343434] bg-[#141414] p-0.5 text-[11px] lg:hidden">
+            {(["chat", "code", "preview"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setMobilePane(p)}
+                className={`rounded-md px-2 py-1 capitalize ${
+                  mobilePane === p
+                    ? "bg-[#D97757] text-white"
+                    : "text-[#A0A0A0]"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
 
-        <div className="hidden items-center gap-2 lg:flex">
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard.writeText(activeFile.content);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-            className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-2.5 py-1.5 text-xs text-[#F5F5F5] hover:bg-[#303030]"
-          >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" />
-            )}
-            Copy
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadActive}
-            className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-2.5 py-1.5 text-xs text-[#F5F5F5] hover:bg-[#303030]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Download
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenPreviewTab}
-            className="flex items-center gap-1.5 rounded-lg bg-[#D97757] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Open App
-          </button>
+          {activeFile && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(activeFile.content);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }}
+                title="Copy code"
+                className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] p-1.5 text-xs text-[#F5F5F5] hover:bg-[#303030] sm:px-2.5 sm:py-1.5"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">Copy</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadActive}
+                title="Download file"
+                className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] p-1.5 text-xs text-[#F5F5F5] hover:bg-[#303030] sm:px-2.5 sm:py-1.5"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Download</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenPreviewTab}
+                title="Open preview"
+                className="flex items-center gap-1.5 rounded-lg bg-[#D97757] p-1.5 text-xs font-medium text-white hover:bg-[#c56849] sm:px-3 sm:py-1.5"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Open App</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -373,48 +374,58 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
         <div
           className={`${
             mobilePane === "chat" ? "flex" : "hidden"
-          } w-full shrink-0 flex-col border-r border-[#343434] bg-[#171717] lg:flex lg:w-[320px]`}
+          } min-h-0 w-full shrink-0 flex-col border-r border-[#343434] bg-[#171717] lg:flex lg:w-[320px]`}
         >
           <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
             {messages.length === 0 && (
-              <div className="space-y-2 rounded-xl border border-[#343434] bg-[#202020] p-3.5">
-                <div className="flex items-center gap-1.5 font-medium text-[#F5F5F5]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#D97757]" />
-                  Quick Prompts
-                </div>
-                {[
-                  "Build a dark glassmorphism SaaS landing page with pricing cards",
-                  "Create a playable 3D neon cube runner game with Three.js",
-                  "Write a Godot 4 3D player movement & jump script",
-                ].map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => handleSend(q)}
-                    className="block w-full rounded-lg border border-[#343434] bg-[#171717] px-2.5 py-2 text-left text-[11px] text-[#D4D4D4] hover:border-[#D97757]"
-                  >
-                    {q}
-                  </button>
-                ))}
+              <div className="rounded-xl border border-[#343434] bg-[#202020] p-4 text-center text-[#A0A0A0]">
+                Ask Claude Code to build a website, UI component, Three.js game,
+                or Godot/Unity script.
               </div>
             )}
 
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`rounded-xl px-3 py-2.5 leading-relaxed ${
-                  m.role === "user"
-                    ? "bg-[#303030] text-[#F5F5F5]"
-                    : "border border-[#343434] bg-[#202020] text-[#D4D4D4]"
-                }`}
-              >
-                {m.role === "assistant" && m.content.includes("<artifact")
-                  ? "Updated workspace code & live preview."
-                  : m.content || (isStreaming ? "Writing code..." : "")}
-              </div>
-            ))}
+            {messages.map((m) => {
+              const displayText =
+                m.role === "assistant"
+                  ? stripRawCodeFromChat(m.content)
+                  : m.content;
+              return (
+                <div
+                  key={m.id}
+                  className={`rounded-xl px-3 py-2.5 leading-relaxed ${
+                    m.role === "user"
+                      ? "bg-[#303030] text-[#F5F5F5]"
+                      : "border border-[#343434] bg-[#202020] text-[#D4D4D4]"
+                  }`}
+                >
+                  {displayText ||
+                    (m.updatedFiles && m.updatedFiles.length > 0
+                      ? "Code generated in workspace."
+                      : isStreaming
+                        ? "Writing code..."
+                        : "")}
+                  {m.updatedFiles && m.updatedFiles.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {m.updatedFiles.map((fname) => (
+                        <button
+                          key={fname}
+                          type="button"
+                          onClick={() => {
+                            setActiveFileName(fname);
+                            setMobilePane("code");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#303030] px-2 py-1 text-[11px] font-medium text-[#D97757] hover:bg-[#383838]"
+                        >
+                          <FileCode2 className="h-3 w-3" />
+                          {fname}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
 
-            {/* Task Observer */}
             {isStreaming && (
               <div className="space-y-1.5 rounded-xl border border-[#343434] bg-[#202020] p-3 text-[11px]">
                 <div className="font-medium text-[#F5F5F5]">Task Observer</div>
@@ -484,48 +495,47 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
         <div
           className={`${
             mobilePane === "code" ? "flex" : "hidden"
-          } min-w-0 flex-1 flex-col border-r border-[#343434] bg-[#141414] lg:flex`}
+          } min-h-0 min-w-0 flex-1 flex-col border-r border-[#343434] bg-[#141414] lg:flex`}
         >
           <div className="flex items-center justify-between border-b border-[#343434] bg-[#1B1B1B] px-3 py-2">
             <div className="flex items-center gap-1.5 overflow-x-auto">
               <FolderOpen className="mr-1 h-3.5 w-3.5 shrink-0 text-[#A0A0A0]" />
-              {files.map((f) => (
-                <div
-                  key={f.name}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs ${
-                    activeFile.name === f.name
-                      ? "bg-[#303030] text-[#F5F5F5]"
-                      : "text-[#A0A0A0] hover:bg-[#262626]"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveFileName(f.name)}
-                    className="flex items-center gap-1.5"
+              {files.length === 0 ? (
+                <span className="text-xs text-[#707070]">No files yet</span>
+              ) : (
+                files.map((f) => (
+                  <div
+                    key={f.name}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs ${
+                      activeFile?.name === f.name
+                        ? "bg-[#303030] text-[#F5F5F5]"
+                        : "text-[#A0A0A0] hover:bg-[#262626]"
+                    }`}
                   >
-                    <FileCode2 className="h-3 w-3 text-[#D97757]" />
-                    {f.name}
-                  </button>
-                  {files.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveFileName(f.name)}
+                      className="flex items-center gap-1.5"
+                    >
+                      <FileCode2 className="h-3 w-3 text-[#D97757]" />
+                      {f.name}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
-                        setFiles((prev) =>
-                          prev.filter((x) => x.name !== f.name)
-                        );
-                        if (activeFile.name === f.name) {
-                          setActiveFileName(
-                            files.find((x) => x.name !== f.name)?.name || ""
-                          );
+                        const remaining = files.filter((x) => x.name !== f.name);
+                        setFiles(remaining);
+                        if (activeFile?.name === f.name) {
+                          setActiveFileName(remaining[0]?.name || "");
                         }
                       }}
                       className="text-[#707070] hover:text-red-400"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
-                  )}
-                </div>
-              ))}
+                  </div>
+                ))
+              )}
             </div>
             <button
               type="button"
@@ -537,39 +547,42 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
             </button>
           </div>
 
-          <textarea
-            value={activeFile.content}
-            onChange={(e) => {
-              const val = e.target.value;
-              setFiles((prev) =>
-                prev.map((f) =>
-                  f.name === activeFile.name ? { ...f, content: val } : f
-                )
-              );
-            }}
-            spellCheck={false}
-            className="flex-1 resize-none bg-[#141414] p-4 font-mono text-xs leading-relaxed text-[#E5E5E5] outline-none"
-          />
+          {activeFile ? (
+            <textarea
+              value={activeFile.content}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFiles((prev) =>
+                  prev.map((f) =>
+                    f.name === activeFile.name ? { ...f, content: val } : f
+                  )
+                );
+              }}
+              spellCheck={false}
+              className="flex-1 resize-none bg-[#141414] p-4 font-mono text-xs leading-relaxed text-[#E5E5E5] outline-none"
+            />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#707070]">
+              <FileCode2 className="h-8 w-8 text-[#454545]" />
+              <p>
+                Ask Claude Code on the left to create files, or click{" "}
+                <strong className="text-[#A0A0A0]">+</strong> to add a file.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* 3. Live Preview Pane */}
         <div
           className={`${
             mobilePane === "preview" ? "flex" : "hidden"
-          } min-w-0 flex-1 flex-col bg-[#171717] lg:flex`}
+          } min-h-0 min-w-0 flex-1 flex-col bg-[#171717] lg:flex`}
         >
           <div className="flex items-center justify-between border-b border-[#343434] bg-[#1B1B1B] px-3 py-2 text-xs text-[#A0A0A0]">
             <span className="flex items-center gap-1.5">
               <Eye className="h-3.5 w-3.5 text-[#D97757]" />
               Live Preview
             </span>
-            <button
-              type="button"
-              onClick={handleOpenPreviewTab}
-              className="text-[11px] text-[#D97757] hover:underline lg:hidden"
-            >
-              Open Fullscreen
-            </button>
           </div>
           <iframe
             title="Claude Code Preview"

@@ -6,8 +6,11 @@ export type PlanConfig = {
   tier: PlanTier;
   name: string;
   messagesPerDay: number;
+  maxOutputTokens: number;
   imagesPerDay: number;
   videoDownloadsPerDay: number;
+  voiceoversPerDay: number;
+  voiceMaxChars: number;
   storageBytes: number;
 };
 
@@ -16,24 +19,33 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     tier: "free",
     name: "Free",
     messagesPerDay: Number(process.env.DAILY_MESSAGE_LIMIT || "17"),
+    maxOutputTokens: 4096,
     imagesPerDay: 5,
     videoDownloadsPerDay: 3,
+    voiceoversPerDay: 2,
+    voiceMaxChars: 750,
     storageBytes: 150 * 1024 * 1024, // 150 MB
   },
   pro: {
     tier: "pro",
     name: "Pro",
     messagesPerDay: 200,
+    maxOutputTokens: 8192,
     imagesPerDay: 50,
     videoDownloadsPerDay: 30,
+    voiceoversPerDay: 30,
+    voiceMaxChars: 4000,
     storageBytes: 2 * 1024 * 1024 * 1024, // 2 GB
   },
   ultra: {
     tier: "ultra",
     name: "Ultra",
     messagesPerDay: 9999,
+    maxOutputTokens: 13000,
     imagesPerDay: 9999,
     videoDownloadsPerDay: 9999,
+    voiceoversPerDay: 9999,
+    voiceMaxChars: 12000,
     storageBytes: 10 * 1024 * 1024 * 1024, // 10 GB
   },
 };

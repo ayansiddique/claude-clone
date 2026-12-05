@@ -5,7 +5,7 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArtifactItem } from "@/lib/types";
-import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Mic, Sparkles } from "lucide-react";
 
 type Props = {
   content: string;
@@ -17,6 +17,7 @@ type Segment =
   | { kind: "thinking"; text: string }
   | { kind: "image"; prompt: string; aspect?: string }
   | { kind: "video_download"; url: string }
+  | { kind: "voice_studio"; text: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -47,7 +48,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -77,13 +78,18 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "video_download",
         url: match[4].trim(),
       });
+    } else if (match[5] !== undefined) {
+      segments.push({
+        kind: "voice_studio",
+        text: match[5].trim(),
+      });
     } else {
-      const title = match[5] || "Interactive Artifact";
-      const rawType = (match[6] || "html").toLowerCase();
+      const title = match[6] || "Interactive Artifact";
+      const rawType = (match[7] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[7] || type;
-      const body = match[8].trim();
+      const language = match[8] || type;
+      const body = match[9].trim();
 
       segments.push({
         kind: "artifact",
@@ -513,6 +519,166 @@ function VideoDownloaderCard({ url }: { url: string }) {
   );
 }
 
+const VOICE_OPTIONS = [
+  { id: "tara", label: "Tara (Female · Warm)" },
+  { id: "leah", label: "Leah (Female · Clear)" },
+  { id: "jess", label: "Jess (Female · Energetic)" },
+  { id: "mia", label: "Mia (Female · Storyteller)" },
+  { id: "zoe", label: "Zoe (Female · Modern)" },
+  { id: "leo", label: "Leo (Male · Deep)" },
+  { id: "dan", label: "Dan (Male · Narrator)" },
+  { id: "zac", label: "Zac (Male · Crisp)" },
+];
+
+const TONE_OPTIONS = [
+  { id: "narration", label: "Narration / Documentary" },
+  { id: "horror", label: "Horror / Whisper" },
+  { id: "cheerful", label: "Energetic / YouTube" },
+  { id: "calm", label: "Calm Storyteller" },
+  { id: "dramatic", label: "Dramatic / Cinema" },
+];
+
+function VoiceStudioCard({ initialText }: { initialText: string }) {
+  const [scriptText, setScriptText] = useState(initialText);
+  const [voice, setVoice] = useState("tara");
+  const [tone, setTone] = useState("narration");
+  const [loading, setLoading] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const handleGenerate = async () => {
+    if (!scriptText.trim()) return;
+    setLoading(true);
+    setErrMsg(null);
+    if (audioUrl) {
+      URL.revokeObjectURL(audioUrl);
+      setAudioUrl(null);
+    }
+
+    try {
+      const res = await fetch("/api/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: scriptText, voice, tone }),
+      });
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Failed to generate voiceover.");
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      setAudioUrl(url);
+    } catch (err) {
+      setErrMsg(
+        err instanceof Error ? err.message : "Voice generation failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="my-2 rounded-2xl border border-[#343434] bg-[#202020] p-4 font-sans text-xs text-[#F5F5F5]">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
+            <Mic className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="font-semibold text-[#F5F5F5]">
+              AI Voiceover Studio
+            </div>
+            <div className="text-[11px] text-[#A0A0A0]">
+              Choose voice &amp; tone before generating
+            </div>
+          </div>
+        </div>
+        <span className="text-[11px] text-[#A0A0A0]">
+          {scriptText.length} chars
+        </span>
+      </div>
+
+      <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+            Select Voice
+          </label>
+          <select
+            value={voice}
+            onChange={(e) => setVoice(e.target.value)}
+            className="w-full rounded-lg border border-[#343434] bg-[#171717] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+          >
+            {VOICE_OPTIONS.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+            Select Tone / Style
+          </label>
+          <select
+            value={tone}
+            onChange={(e) => setTone(e.target.value)}
+            className="w-full rounded-lg border border-[#343434] bg-[#171717] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+          >
+            {TONE_OPTIONS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <textarea
+        rows={3}
+        value={scriptText}
+        onChange={(e) => setScriptText(e.target.value)}
+        className="mb-3 w-full resize-none rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs leading-relaxed text-[#F5F5F5] outline-none focus:border-[#D97757]"
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={handleGenerate}
+          disabled={loading || !scriptText.trim()}
+          className="flex items-center gap-1.5 rounded-lg bg-[#D97757] px-4 py-2 font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+        >
+          <Mic className="h-3.5 w-3.5" />
+          {loading ? "Generating Voice..." : "Generate Voice"}
+        </button>
+
+        {audioUrl && (
+          <a
+            href={audioUrl}
+            download={`claude-voice-${voice}.wav`}
+            className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] hover:bg-[#303030]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Audio
+          </a>
+        )}
+      </div>
+
+      {audioUrl && (
+        <audio controls src={audioUrl} className="mt-3 w-full" />
+      )}
+
+      {errMsg && (
+        <p className="mt-2.5 rounded-lg bg-red-500/10 px-3 py-2 text-[11px] text-red-400">
+          {errMsg}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function MessageContent({ content, onOpenArtifact }: Props) {
   const segments = splitArtifacts(content);
 
@@ -527,6 +693,9 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "video_download") {
           return <VideoDownloaderCard key={i} url={seg.url} />;
+        }
+        if (seg.kind === "voice_studio") {
+          return <VoiceStudioCard key={i} initialText={seg.text} />;
         }
         if (seg.kind === "artifact") {
           return (

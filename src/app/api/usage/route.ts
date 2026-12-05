@@ -5,6 +5,7 @@ import { getUserPlanConfig } from "@/lib/plans";
 
 const DAILY_GUEST_IMAGE_LIMIT = 1;
 const DAILY_GUEST_VIDEO_LIMIT = 1;
+const DAILY_GUEST_VOICE_LIMIT = 1;
 
 export async function GET(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
@@ -27,13 +28,14 @@ export async function GET(req: NextRequest) {
   let messagesUsed = 0;
   let imagesUsed = 0;
   let videosUsed = 0;
+  let voicesUsed = 0;
   let storageUsedBytes = 0;
 
   try {
     const db = await getMongoDb();
     if (db) {
       if (userId) {
-        const [msgDoc, imgDoc, vidDoc, storageDoc] = await Promise.all([
+        const [msgDoc, imgDoc, vidDoc, voiceDoc, storageDoc] = await Promise.all([
           db.collection("usage_logs").findOne({ user_id: userId, date: today }),
           db
             .collection("image_usage_logs")
@@ -41,25 +43,33 @@ export async function GET(req: NextRequest) {
           db
             .collection("video_usage_logs")
             .findOne({ key: `user:${userId}`, date: today }),
+          db
+            .collection("voice_usage_logs")
+            .findOne({ key: `user:${userId}`, date: today }),
           db.collection("user_storage").findOne({ owner_id: userId }),
         ]);
         messagesUsed = (msgDoc?.count as number) || 0;
         imagesUsed = (imgDoc?.count as number) || 0;
         videosUsed = (vidDoc?.count as number) || 0;
+        voicesUsed = (voiceDoc?.count as number) || 0;
         storageUsedBytes = (storageDoc?.bytes_used as number) || 0;
       } else {
         const forwarded = req.headers.get("x-forwarded-for");
         const ip = forwarded ? forwarded.split(",")[0].trim() : "local";
-        const [imgDoc, vidDoc] = await Promise.all([
+        const [imgDoc, vidDoc, voiceDoc] = await Promise.all([
           db
             .collection("image_usage_logs")
             .findOne({ key: `guest:${ip}`, date: today }),
           db
             .collection("video_usage_logs")
             .findOne({ key: `guest:${ip}`, date: today }),
+          db
+            .collection("voice_usage_logs")
+            .findOne({ key: `guest:${ip}`, date: today }),
         ]);
         imagesUsed = (imgDoc?.count as number) || 0;
         videosUsed = (vidDoc?.count as number) || 0;
+        voicesUsed = (voiceDoc?.count as number) || 0;
       }
     }
   } catch {
@@ -73,12 +83,15 @@ export async function GET(req: NextRequest) {
     email,
     planTier: plan.tier,
     planName: plan.name,
+    maxOutputTokens: plan.maxOutputTokens,
     messagesUsed,
     messagesLimit: userId ? plan.messagesPerDay : 3,
     imagesUsed,
     imagesLimit: userId ? plan.imagesPerDay : DAILY_GUEST_IMAGE_LIMIT,
     videosUsed,
     videosLimit: userId ? plan.videoDownloadsPerDay : DAILY_GUEST_VIDEO_LIMIT,
+    voicesUsed,
+    voicesLimit: userId ? plan.voiceoversPerDay : DAILY_GUEST_VOICE_LIMIT,
     storageUsedBytes,
     storageLimitBytes: plan.storageBytes,
   });

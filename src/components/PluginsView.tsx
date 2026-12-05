@@ -200,6 +200,14 @@ export const PLUGINS: PluginItem[] = [
     icon: "vision",
   },
   {
+    id: "flow_studio",
+    name: "Google Flow & Veo Prompt Studio",
+    description: "Camera-ready Veo AI video prompts for Google Flow (flow.google.com)",
+    author: "Built-in",
+    category: "Skill",
+    icon: "youtube",
+  },
+  {
     id: "study_tutor",
     name: "Math & Study Tutor",
     description: "Step-by-step math, science & exam preparation tutor",

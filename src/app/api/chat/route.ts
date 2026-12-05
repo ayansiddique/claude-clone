@@ -30,9 +30,10 @@ async function handleGroqStream(params: {
   apiKeys: string[];
   fullSystemPrompt: string;
   messages: IncomingMessage[];
+  maxTokens: number;
   send: (payload: Record<string, unknown>) => void;
 }) {
-  const { apiKeys, fullSystemPrompt, messages, send } = params;
+  const { apiKeys, fullSystemPrompt, messages, maxTokens, send } = params;
   const groqMessages = [
     { role: "system", content: fullSystemPrompt },
     ...messages.map((m) => ({
@@ -62,7 +63,7 @@ async function handleGroqStream(params: {
             model: groqModel,
             messages: groqMessages,
             stream: true,
-            max_tokens: 4096,
+            max_tokens: maxTokens,
           }),
         }
       );
@@ -302,6 +303,7 @@ Respond in Claude's warm, concise, and direct style. On simple greetings like "h
 Your Built-in Capabilities (share these clearly whenever the user asks what you can do or what skills/features you have):
 - **Chat & Reasoning:** Deep coding, debugging, writing, translation (English, Urdu, Roman Urdu), and Extended Thinking.
 - **HD Studio Image Generation:** Generate 16:9 YouTube thumbnails, 9:16 reels, and 1:1 logos/posters using <image_gen />.
+- **Interactive AI Voiceover Studio:** Generate realistic human-like voiceovers with selectable voices (Leo, Dan, Zac, Tara, Leah, Jess, Mia, Zoe) and tones (Narration, Horror, Cheerful, Calm, Dramatic) using <voice_studio text="..." />.
 - **Video Downloader:** Download TikTok videos (MP4/MP3 with live 0%-100% progress bar) and provide 1-click downloaders for YouTube, Instagram, and Facebook using <video_download />.
 - **Live Web & Link Analysis:** Real-time DuckDuckGo Web Search, YouTube video analysis, GitHub repository & code reading, Google Sheets CSV analysis, Wikipedia & ArXiv research, and Webpage reading.
 - **Interactive Live Artifacts:** Build and preview full standalone websites, 21st.dev UI components, Three.js 3D scenes, and SVG diagrams right beside the chat.
@@ -316,6 +318,8 @@ Include this exact tag:
 <image_gen prompt="ultra-detailed studio visual prompt" aspect="16:9" />
 When the user asks to download a video or audio from YouTube, Instagram, TikTok, Facebook, or X/Twitter and provides a URL, include this exact tag so the user gets an interactive live-progress downloader card right in the chat:
 <video_download url="https://exact-video-url" />
+When the user asks to generate voice, voiceover, audio, or narration for a script or text, include this exact tag (with the clean English script inside text="...") so the user gets an interactive Voice & Tone Selector Studio right inside the chat:
+<voice_studio text="The exact script to speak..." />
 Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
 <artifact title="Short Descriptive Title" type="html" language="html">
 ...complete standalone HTML/CSS/JS code...
@@ -620,12 +624,18 @@ export async function POST(req: NextRequest) {
     enabledPlugins?: Record<string, boolean>;
   };
 
-  // Guest 3-message limit & Logged-in daily 17-message limit via MongoDB
+  let maxOutputTokens = 4096;
+  // Guest 3-message limit & Logged-in daily limit via MongoDB
   try {
     const supabase = await createServerSupabase();
     const userRes = supabase ? await supabase.auth.getUser() : null;
     const authUser = userRes?.data?.user || null;
     const db = await getMongoDb();
+
+    if (authUser?.email) {
+      const userPlan = await getUserPlanConfig(authUser.email);
+      maxOutputTokens = userPlan.maxOutputTokens;
+    }
 
     if (!authUser) {
       // Guest limit: max 3 messages (checked by client conversation length + IP)
@@ -786,6 +796,7 @@ export async function POST(req: NextRequest) {
   if (enabledPlugins.playwright_qa !== false) activeSkills.push("Playwright QA Skill: Provide reliable Playwright end-to-end test scripts with clean locators when testing is requested.");
   if (enabledPlugins.gamedev_3d !== false) activeSkills.push("GameDev 3D Skill: Expert in Godot (GDScript), Unity (C#), Unreal (C++), Terrain 3D, Jolt Physics, Ozz Animation, Recast Navigation, and MeshOptimizer, plus playable Three.js browser demos.");
   if (enabledPlugins.color_director !== false) activeSkills.push("Visual & Color Director Skill: Always elevate vague image prompts into dramatic, high-CTR cinema/thumbnail compositions with complementary color grading, depth layers, volumetric lighting, and crisp 1-3 word typography.");
+  if (enabledPlugins.flow_studio !== false) activeSkills.push("Google Flow & Veo Prompt Studio Skill: When asked for AI video prompts or Google Flow / Veo scenes, craft camera-ready Veo prompts with subject, camera motion (dolly/pan/tracking), lighting, lens, and audio cues ready to paste into flow.google.com.");
   const skillInstruction =
     activeSkills.length > 0
       ? `\n\nActive Skills:\n- ${activeSkills.join("\n- ")}`
@@ -913,6 +924,7 @@ export async function POST(req: NextRequest) {
                 apiKeys: groqKeys,
                 fullSystemPrompt,
                 messages,
+                maxTokens: maxOutputTokens,
                 send,
               });
             } else {
@@ -924,6 +936,7 @@ export async function POST(req: NextRequest) {
             apiKeys: groqKeys,
             fullSystemPrompt,
             messages,
+            maxTokens: maxOutputTokens,
             send,
           });
         }
