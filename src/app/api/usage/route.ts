@@ -29,29 +29,33 @@ export async function GET(req: NextRequest) {
   let imagesUsed = 0;
   let videosUsed = 0;
   let voicesUsed = 0;
+  let codeProjectsUsed = 0;
   let storageUsedBytes = 0;
 
   try {
     const db = await getMongoDb();
     if (db) {
       if (userId) {
-        const [msgDoc, imgDoc, vidDoc, voiceDoc, storageDoc] = await Promise.all([
-          db.collection("usage_logs").findOne({ user_id: userId, date: today }),
-          db
-            .collection("image_usage_logs")
-            .findOne({ key: `user:${userId}`, date: today }),
-          db
-            .collection("video_usage_logs")
-            .findOne({ key: `user:${userId}`, date: today }),
-          db
-            .collection("voice_usage_logs")
-            .findOne({ key: `user:${userId}`, date: today }),
-          db.collection("user_storage").findOne({ owner_id: userId }),
-        ]);
+        const [msgDoc, imgDoc, vidDoc, voiceDoc, codeProjCount, storageDoc] =
+          await Promise.all([
+            db.collection("usage_logs").findOne({ user_id: userId, date: today }),
+            db
+              .collection("image_usage_logs")
+              .findOne({ key: `user:${userId}`, date: today }),
+            db
+              .collection("video_usage_logs")
+              .findOne({ key: `user:${userId}`, date: today }),
+            db
+              .collection("voice_usage_logs")
+              .findOne({ key: `user:${userId}`, date: today }),
+            db.collection("code_projects").countDocuments({ owner_id: userId }),
+            db.collection("user_storage").findOne({ owner_id: userId }),
+          ]);
         messagesUsed = (msgDoc?.count as number) || 0;
         imagesUsed = (imgDoc?.count as number) || 0;
         videosUsed = (vidDoc?.count as number) || 0;
         voicesUsed = (voiceDoc?.count as number) || 0;
+        codeProjectsUsed = codeProjCount || 0;
         storageUsedBytes = (storageDoc?.bytes_used as number) || 0;
       } else {
         const forwarded = req.headers.get("x-forwarded-for");
@@ -84,6 +88,9 @@ export async function GET(req: NextRequest) {
     planTier: plan.tier,
     planName: plan.name,
     maxOutputTokens: plan.maxOutputTokens,
+    apiKeyAccess: plan.apiKeyAccess,
+    codeProjectsUsed,
+    codeProjectsLimit: plan.codeProjectsLimit,
     messagesUsed,
     messagesLimit: userId ? plan.messagesPerDay : 3,
     imagesUsed,

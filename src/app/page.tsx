@@ -1487,6 +1487,10 @@ export default function Home() {
         <CodeView
           selectedModel={selectedModel}
           enabledPlugins={enabledPlugins}
+          onOpenApiKeys={() => {
+            setSettingsTab("api_keys");
+            setSettingsOpen(true);
+          }}
         />
       ) : activeView === "pricing" ? (
         <PricingView

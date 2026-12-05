@@ -7,6 +7,8 @@ export type PlanConfig = {
   name: string;
   messagesPerDay: number;
   maxOutputTokens: number;
+  codeProjectsLimit: number;
+  apiKeyAccess: boolean;
   imagesPerDay: number;
   videoDownloadsPerDay: number;
   voiceoversPerDay: number;
@@ -20,6 +22,8 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     name: "Free",
     messagesPerDay: Number(process.env.DAILY_MESSAGE_LIMIT || "17"),
     maxOutputTokens: 4096,
+    codeProjectsLimit: 3,
+    apiKeyAccess: false,
     imagesPerDay: 5,
     videoDownloadsPerDay: 3,
     voiceoversPerDay: 2,
@@ -31,6 +35,8 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     name: "Pro",
     messagesPerDay: 200,
     maxOutputTokens: 8192,
+    codeProjectsLimit: 25,
+    apiKeyAccess: true,
     imagesPerDay: 50,
     videoDownloadsPerDay: 30,
     voiceoversPerDay: 30,
@@ -42,6 +48,8 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     name: "Ultra",
     messagesPerDay: 9999,
     maxOutputTokens: 13000,
+    codeProjectsLimit: 9999,
+    apiKeyAccess: true,
     imagesPerDay: 9999,
     videoDownloadsPerDay: 9999,
     voiceoversPerDay: 9999,

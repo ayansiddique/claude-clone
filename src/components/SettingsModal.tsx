@@ -23,6 +23,10 @@ type UsageStats = {
   email: string | null;
   planTier?: "free" | "pro" | "ultra";
   planName?: string;
+  maxOutputTokens?: number;
+  apiKeyAccess?: boolean;
+  codeProjectsUsed?: number;
+  codeProjectsLimit?: number;
   messagesUsed: number;
   messagesLimit: number;
   imagesUsed: number;
@@ -101,6 +105,11 @@ export function SettingsModal({
   const [copiedOrg, setCopiedOrg] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [stats, setStats] = useState<UsageStats | null>(null);
+  const [keyPreview, setKeyPreview] = useState<string | null>(null);
+  const [newApiKey, setNewApiKey] = useState<string | null>(null);
+  const [keyLoading, setKeyLoading] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -122,6 +131,18 @@ export function SettingsModal({
         if (data) setStats(data);
       })
       .catch(() => {});
+
+    setNewApiKey(null);
+    setKeyError(null);
+    if (userEmail) {
+      fetch("/api/keys")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.keyPreview) setKeyPreview(d.keyPreview);
+          else setKeyPreview(null);
+        })
+        .catch(() => {});
+    }
   }, [open, initialTab, customName, systemPrompt]);
 
   if (!open) return null;
@@ -716,7 +737,36 @@ export function SettingsModal({
                 <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
                   <div className="mb-1.5 flex items-center justify-between text-xs">
                     <span className="font-medium text-[#F5F5F5]">
-                      Cloud Storage (Free Plan)
+                      Claude Code Tokens &amp; Projects
+                    </span>
+                    <span className="text-[#A0A0A0]">
+                      {(stats?.maxOutputTokens ?? 4096).toLocaleString()} tok/reply ·{" "}
+                      {stats?.codeProjectsUsed ?? 0} /{" "}
+                      {(stats?.codeProjectsLimit ?? 3) >= 9999
+                        ? "Unlimited"
+                        : stats?.codeProjectsLimit ?? 3}{" "}
+                      projects
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#303030]">
+                    <div
+                      className="h-full rounded-full bg-amber-500"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          ((stats?.codeProjectsUsed ?? 0) /
+                            (stats?.codeProjectsLimit ?? 3)) *
+                            100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#F5F5F5]">
+                      Cloud Storage ({stats?.planName || "Free"} Plan)
                     </span>
                     <span className="text-[#A0A0A0]">
                       {userEmail
@@ -782,30 +832,170 @@ export function SettingsModal({
             )}
 
             {tab === "api_keys" && (
-              <div className="space-y-4">
-                <p className="text-xs text-[#A0A0A0]">
-                  Free shared keys are active by default. Add your own Anthropic,
-                  Gemini, or Groq key here for personal BYOK unlimited usage.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    value={byokKey}
-                    onChange={(e) => setByokKey(e.target.value)}
-                    placeholder="sk-ant-... or AIza... or gsk_..."
-                    className="min-w-0 flex-1 rounded-lg border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSaveKey}
-                    className="rounded-lg bg-[#D97757] px-4 py-2 text-xs font-medium text-white hover:bg-[#c56849]"
-                  >
-                    Save
-                  </button>
+              <div className="space-y-5">
+                {/* External IDE API Key Generator (Pro / Ultra) */}
+                <div className="rounded-xl border border-[#343434] bg-[#171717] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-[#F5F5F5]">
+                        Claude Clone API Key (Antigravity / Cursor / CLI)
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#A0A0A0]">
+                        Requires Pro (8,192 tok) or Ultra (13,000 tok) plan.
+                        Shares your daily account quota.
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-[#262626] px-2 py-0.5 text-[10px] font-medium text-[#D97757]">
+                      {stats?.planName || "Free"}
+                    </span>
+                  </div>
+
+                  {!userEmail ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAuth();
+                      }}
+                      className="mt-3 rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849]"
+                    >
+                      Sign in first
+                    </button>
+                  ) : !stats?.apiKeyAccess ? (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#343434] bg-[#202020] px-3 py-2.5">
+                      <span className="text-[11px] text-[#A0A0A0]">
+                        Upgrade to Pro or Ultra to create your personal IDE API
+                        key.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenPricing();
+                        }}
+                        className="rounded-lg bg-[#D97757] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#c56849]"
+                      >
+                        Upgrade Plan
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-2.5">
+                      <div className="rounded-lg border border-[#343434] bg-[#202020] px-3 py-2 text-[11px] text-[#A0A0A0]">
+                        Endpoint:{" "}
+                        <code className="text-[#F5F5F5]">
+                          {typeof window !== "undefined"
+                            ? `${window.location.origin}/api/v1`
+                            : "https://claude-clone-liart.vercel.app/api/v1"}
+                        </code>
+                      </div>
+
+                      {newApiKey && (
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs">
+                          <code className="truncate text-emerald-300">
+                            {newApiKey}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(newApiKey);
+                              setCopiedKey(true);
+                              setTimeout(() => setCopiedKey(false), 1500);
+                            }}
+                            className="shrink-0 rounded bg-[#262626] px-2 py-1 text-[11px] text-white"
+                          >
+                            {copiedKey ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                      )}
+
+                      {keyPreview && !newApiKey && (
+                        <div className="text-[11px] text-[#A0A0A0]">
+                          Active key:{" "}
+                          <code className="text-[#F5F5F5]">{keyPreview}</code>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={keyLoading}
+                          onClick={async () => {
+                            setKeyLoading(true);
+                            setKeyError(null);
+                            try {
+                              const r = await fetch("/api/keys", {
+                                method: "POST",
+                              });
+                              const d = (await r.json()) as {
+                                apiKey?: string;
+                                keyPreview?: string;
+                                error?: string;
+                              };
+                              if (!r.ok) throw new Error(d.error || "Failed");
+                              if (d.apiKey) setNewApiKey(d.apiKey);
+                              if (d.keyPreview) setKeyPreview(d.keyPreview);
+                            } catch (e) {
+                              setKeyError(
+                                e instanceof Error ? e.message : "Failed"
+                              );
+                            } finally {
+                              setKeyLoading(false);
+                            }
+                          }}
+                          className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+                        >
+                          {keyPreview ? "Regenerate Key" : "Create API Key"}
+                        </button>
+                        {keyPreview && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch("/api/keys", { method: "DELETE" });
+                              setKeyPreview(null);
+                              setNewApiKey(null);
+                            }}
+                            className="rounded-lg border border-[#343434] bg-[#202020] px-3 py-1.5 text-xs text-red-400 hover:bg-[#2A2A2A]"
+                          >
+                            Revoke
+                          </button>
+                        )}
+                      </div>
+                      {keyError && (
+                        <p className="text-[11px] text-red-400">{keyError}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {savedNotice && (
-                  <p className="text-xs text-emerald-400">{savedNotice}</p>
-                )}
+
+                {/* Personal BYOK */}
+                <div className="space-y-2 border-t border-[#343434] pt-4">
+                  <div className="text-xs font-medium text-[#F5F5F5]">
+                    Personal Provider Key (Optional BYOK)
+                  </div>
+                  <p className="text-[11px] text-[#A0A0A0]">
+                    Optional: store your own Anthropic, Gemini, or Groq key
+                    locally.
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={byokKey}
+                      onChange={(e) => setByokKey(e.target.value)}
+                      placeholder="sk-ant-... or AIza... or gsk_..."
+                      className="min-w-0 flex-1 rounded-lg border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveKey}
+                      className="rounded-lg bg-[#383838] px-4 py-2 text-xs font-medium text-white hover:bg-[#454545]"
+                    >
+                      Save
+                    </button>
+                  </div>
+                  {savedNotice && (
+                    <p className="text-xs text-emerald-400">{savedNotice}</p>
+                  )}
+                </div>
               </div>
             )}
           </div>

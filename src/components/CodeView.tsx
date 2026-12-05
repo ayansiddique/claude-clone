@@ -41,13 +41,25 @@ type UsageSummary = {
   planTier?: string;
   planName?: string;
   maxOutputTokens?: number;
+  apiKeyAccess?: boolean;
+  codeProjectsUsed?: number;
+  codeProjectsLimit?: number;
   messagesUsed?: number;
   messagesLimit?: number;
+};
+
+type SavedCodeProject = {
+  id: string;
+  title: string;
+  files: CodeFile[];
+  messages: CodeMessage[];
+  updated_at: string;
 };
 
 type Props = {
   selectedModel: string;
   enabledPlugins: Record<string, boolean>;
+  onOpenApiKeys?: () => void;
 };
 
 function parseFilesFromReply(text: string, allowUnclosed = false): CodeFile[] {
@@ -133,7 +145,16 @@ Mandatory Standards:
    - Wrap multi-file apps in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
    - Keep your chat explanation concise (2-3 short bullet points).`;
 
-export function CodeView({ selectedModel, enabledPlugins }: Props) {
+export function CodeView({
+  selectedModel,
+  enabledPlugins,
+  onOpenApiKeys,
+}: Props) {
+  const [projects, setProjects] = useState<SavedCodeProject[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string>(
+    () => `proj-${Date.now()}`
+  );
+  const [projectTitle, setProjectTitle] = useState<string>("Untitled Project");
   const [files, setFiles] = useState<CodeFile[]>([]);
   const [activeFileName, setActiveFileName] = useState<string>("");
   const [mobilePane, setMobilePane] = useState<"chat" | "code" | "preview">(
@@ -152,6 +173,85 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  const loadProjects = useCallback(async () => {
+    try {
+      const res = await fetch("/api/code-projects", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { projects?: SavedCodeProject[] };
+        if (data.projects && data.projects.length > 0) {
+          setProjects(data.projects);
+          const first = data.projects[0];
+          setActiveProjectId(first.id);
+          setProjectTitle(first.title || "Untitled Project");
+          setFiles(first.files || []);
+          setMessages(first.messages || []);
+          setActiveFileName(first.files?.[0]?.name || "");
+          return;
+        }
+      }
+    } catch {
+      // Fall back to localStorage
+    }
+    try {
+      const local = JSON.parse(
+        localStorage.getItem("claude_code_projects") || "[]"
+      ) as SavedCodeProject[];
+      if (local.length > 0) {
+        setProjects(local);
+        const first = local[0];
+        setActiveProjectId(first.id);
+        setProjectTitle(first.title || "Untitled Project");
+        setFiles(first.files || []);
+        setMessages(first.messages || []);
+        setActiveFileName(first.files?.[0]?.name || "");
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }, []);
+
+  const persistProject = useCallback(
+    async (
+      id: string,
+      title: string,
+      nextFiles: CodeFile[],
+      nextMessages: CodeMessage[]
+    ) => {
+      const proj: SavedCodeProject = {
+        id,
+        title,
+        files: nextFiles,
+        messages: nextMessages,
+        updated_at: new Date().toISOString(),
+      };
+
+      setProjects((prev) => {
+        const rest = prev.filter((p) => p.id !== id);
+        const next = [proj, ...rest];
+        try {
+          localStorage.setItem(
+            "claude_code_projects",
+            JSON.stringify(next.slice(0, 10))
+          );
+        } catch {
+          // Ignore storage full
+        }
+        return next;
+      });
+
+      try {
+        await fetch("/api/code-projects", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(proj),
+        });
+      } catch {
+        // Ignore network error
+      }
+    },
+    []
+  );
+
   const loadUsage = useCallback(() => {
     fetch("/api/usage")
       .then((r) => (r.ok ? r.json() : null))
@@ -163,7 +263,8 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
 
   useEffect(() => {
     loadUsage();
-  }, [loadUsage]);
+    loadProjects();
+  }, [loadUsage, loadProjects]);
 
   const activeFile = files.find((f) => f.name === activeFileName) || files[0];
 
@@ -329,16 +430,35 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
 
       setTaskStep(3);
       const finalFiles = parseFilesFromReply(accumulated, true);
+      const nextTitle =
+        projectTitle === "Untitled Project"
+          ? text.slice(0, 36) || "Code Project"
+          : projectTitle;
+      setProjectTitle(nextTitle);
+
+      const finalMessages: CodeMessage[] = [
+        ...messages,
+        userMsg,
+        {
+          id: assistantId,
+          role: "assistant",
+          content: accumulated,
+          updatedFiles: finalFiles.map((f) => f.name),
+        },
+      ];
+
       if (finalFiles.length > 0) {
         applyExtractedFiles(finalFiles);
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, updatedFiles: finalFiles.map((f) => f.name) }
-              : m
-          )
-        );
+        setMessages(finalMessages);
         setPreviewKey((k) => k + 1);
+        await persistProject(
+          activeProjectId,
+          nextTitle,
+          finalFiles,
+          finalMessages
+        );
+      } else {
+        await persistProject(activeProjectId, nextTitle, files, finalMessages);
       }
       loadUsage();
     } catch (err) {
@@ -422,6 +542,55 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {/* Saved Projects Switcher */}
+          <div className="hidden items-center gap-1 md:flex">
+            <select
+              value={activeProjectId}
+              onChange={(e) => {
+                const chosen = projects.find((p) => p.id === e.target.value);
+                if (!chosen) return;
+                setActiveProjectId(chosen.id);
+                setProjectTitle(chosen.title);
+                setFiles(chosen.files || []);
+                setMessages(chosen.messages || []);
+                setActiveFileName(chosen.files?.[0]?.name || "");
+                setPreviewKey((k) => k + 1);
+              }}
+              className="max-w-[150px] rounded-lg border border-[#2E2E34] bg-[#222226] px-2 py-1.5 text-xs text-[#F5F5F5] outline-none"
+            >
+              {!projects.some((p) => p.id === activeProjectId) && (
+                <option value={activeProjectId}>{projectTitle}</option>
+              )}
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                const limit = usage?.codeProjectsLimit ?? 3;
+                if (projects.length >= limit) {
+                  window.alert(
+                    `Project limit reached (${projects.length}/${limit}). Delete an old project or upgrade to Pro/Ultra.`
+                  );
+                  return;
+                }
+                const newId = `proj-${Date.now()}`;
+                setActiveProjectId(newId);
+                setProjectTitle("Untitled Project");
+                setFiles([]);
+                setMessages([]);
+                setActiveFileName("");
+              }}
+              title="New saved project"
+              className="rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#F5F5F5] hover:bg-[#2C2C32]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           {/* Mobile Pane Switcher */}
           <div className="flex rounded-lg border border-[#2E2E34] bg-[#141416] p-0.5 text-[11px] lg:hidden">
             {(["chat", "code", "preview"] as const).map((p) => (
@@ -833,6 +1002,26 @@ export function CodeView({ selectedModel, enabledPlugins }: Props) {
                     {(usage?.maxOutputTokens || 4096).toLocaleString()} tokens
                   </strong>
                 </div>
+                <div className="mt-1.5 text-[#A0A0A0]">
+                  OpenAI-compatible Endpoint:{" "}
+                  <code className="text-[#F5F5F5]">
+                    {typeof window !== "undefined"
+                      ? `${window.location.origin}/api/v1`
+                      : "https://claude-clone-liart.vercel.app/api/v1"}
+                  </code>
+                </div>
+                {onOpenApiKeys && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConnectModalOpen(false);
+                      onOpenApiKeys();
+                    }}
+                    className="mt-2.5 rounded-lg bg-[#D97757] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#c56849]"
+                  >
+                    Create / Manage API Key
+                  </button>
+                )}
               </div>
 
               <div className="rounded-xl border border-[#2E2E34] bg-[#141416] p-3">
