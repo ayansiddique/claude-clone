@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { validateSignupEmail } from "@/lib/emailValidation";
 import { ClaudeLogo } from "./ClaudeLogo";
 import { ArrowRight } from "lucide-react";
 
@@ -41,6 +42,11 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
 
     if (step === "email") {
       if (!email.trim()) return;
+      const check = validateSignupEmail(email);
+      if (!check.ok) {
+        setError(check.error || "Invalid email address.");
+        return;
+      }
       setStep("password");
       return;
     }
@@ -61,6 +67,10 @@ export function LoginScreen({ onGuestContinue, onAuthSuccess }: Props) {
       });
 
       if (signInErr) {
+        const check = validateSignupEmail(email);
+        if (!check.ok) {
+          throw new Error(check.error || "Temporary emails are not allowed.");
+        }
         // Try creating account if user doesn't exist yet
         const { error: signUpErr } = await supabase.auth.signUp({
           email,

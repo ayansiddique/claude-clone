@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { validateSignupEmail } from "@/lib/emailValidation";
 import { X } from "lucide-react";
 
 type Props = {
@@ -53,6 +54,12 @@ export function AuthModal({ open, onClose, onAuthSuccess }: Props) {
     setLoading(true);
     try {
       if (mode === "signup") {
+        const check = validateSignupEmail(email);
+        if (!check.ok) {
+          setError(check.error || "Invalid email address.");
+          setLoading(false);
+          return;
+        }
         const { error: signUpError } = await supabase.auth.signUp({
           email,
           password,
