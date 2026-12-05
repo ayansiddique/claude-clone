@@ -172,6 +172,8 @@ export default function Home() {
 
   // Auth modal & cloud storage
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [planTier, setPlanTier] = useState<"free" | "pro" | "ultra">("free");
+  const [planName, setPlanName] = useState<string>("Free");
   const [customName, setCustomName] = useState<string | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingInput, setOnboardingInput] = useState("");
@@ -188,6 +190,14 @@ export default function Home() {
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const loadConversations = async () => {
+    fetch("/api/usage", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((u) => {
+        if (u?.planTier) setPlanTier(u.planTier);
+        if (u?.planName) setPlanName(u.planName);
+      })
+      .catch(() => {});
+
     try {
       const res = await fetch("/api/chats");
       if (!res.ok) return;
@@ -1314,7 +1324,11 @@ export default function Home() {
                     className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 outline-none hover:bg-[#454545]"
                   >
                     <ArrowUpCircle className="h-4 w-4 text-[#D4D4D4]" />
-                    Upgrade plan
+                    {planTier === "ultra"
+                      ? "Ultra plan active"
+                      : planTier === "pro"
+                        ? "Pro plan · Upgrade to Ultra"
+                        : "Upgrade plan"}
                   </button>
                   <button
                     onClick={() => {
@@ -1521,14 +1535,28 @@ export default function Home() {
             </div>
 
             <div className="hidden items-center gap-1.5 rounded-lg border border-[#343434] bg-[#202020] px-3 py-1 text-xs text-[#A0A0A0] md:flex">
-              <span>Free plan</span>
-              <span>·</span>
-              <button
-                onClick={() => setActiveView("pricing")}
-                className="text-[#6CA3E8] underline underline-offset-2 hover:text-[#8AB8F2]"
+              <span
+                className={
+                  planTier === "ultra"
+                    ? "font-medium text-emerald-400"
+                    : planTier === "pro"
+                      ? "font-medium text-[#D97757]"
+                      : ""
+                }
               >
-                Upgrade
-              </button>
+                {planName} plan
+              </span>
+              {planTier !== "ultra" && (
+                <>
+                  <span>·</span>
+                  <button
+                    onClick={() => setActiveView("pricing")}
+                    className="text-[#6CA3E8] underline underline-offset-2 hover:text-[#8AB8F2]"
+                  >
+                    Upgrade
+                  </button>
+                </>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -1603,14 +1631,28 @@ export default function Home() {
                       </h1>
                     </div>
                     <div className="mt-3 flex items-center gap-1.5 rounded-full border border-[#343434] bg-[#202020] px-3.5 py-1 text-xs text-[#A0A0A0] md:hidden">
-                      <span>Free plan</span>
-                      <span>·</span>
-                      <button
-                        onClick={() => setActiveView("pricing")}
-                        className="font-medium text-[#F5F5F5]"
+                      <span
+                        className={
+                          planTier === "ultra"
+                            ? "font-medium text-emerald-400"
+                            : planTier === "pro"
+                              ? "font-medium text-[#D97757]"
+                              : ""
+                        }
                       >
-                        Upgrade
-                      </button>
+                        {planName} plan
+                      </span>
+                      {planTier !== "ultra" && (
+                        <>
+                          <span>·</span>
+                          <button
+                            onClick={() => setActiveView("pricing")}
+                            className="font-medium text-[#F5F5F5]"
+                          >
+                            Upgrade
+                          </button>
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -1852,7 +1894,9 @@ export default function Home() {
                           {plusSubmenu === "design" && (
                             <div className="w-64 rounded-xl border border-[#414141] bg-[#202020] p-2 text-xs">
                               <div className="px-2 py-1.5 text-[11px] text-[#A0A0A0]">
-                                Design systems aren&apos;t available on your plan.
+                                {planTier === "free"
+                                  ? "Design systems aren't available on your plan."
+                                  : `${planName} plan active — custom design prompts enabled.`}
                               </div>
                               <div className="my-1 h-px bg-[#343434]" />
                               <button
