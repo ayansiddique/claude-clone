@@ -2,23 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowUp,
+  CheckCircle2,
   Download,
   Film,
   Loader2,
   Music,
   Pause,
   Play,
-  Plus,
   RotateCcw,
+  Scissors,
   Sparkles,
-  Trash2,
   Upload,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 
-export type MotionOverlay = {
-  id: string;
+type AspectMode = "9:16" | "1:1" | "16:9";
+type CameraMotion = "static" | "zoom" | "pan" | "pulse";
+type ColorGrade = "original" | "cinematic" | "neon" | "clean" | "retro";
+type AudioMode = "mute" | "clean" | "keep";
+
+type MotionOverlay = {
   start: number;
   end: number;
   headline: string;
@@ -28,9 +31,25 @@ export type MotionOverlay = {
   style: "hook-card" | "lower-third" | "neon-pill";
 };
 
-type AspectMode = "9:16" | "1:1" | "16:9";
-type CameraMotion = "static" | "zoom" | "pan" | "pulse";
-type ColorGrade = "original" | "cinematic" | "neon" | "clean";
+type TimeSegment = { start: number; end: number };
+
+type EditPlan = {
+  aspect: AspectMode;
+  colorGrade: ColorGrade;
+  cameraMotion: CameraMotion;
+  audioMode: AudioMode;
+  autoCutSilence: boolean;
+  accentColor: string;
+  showProgressBar: boolean;
+  overlays: MotionOverlay[];
+};
+
+type ChatItem = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  quickChips?: Array<{ label: string; prompt: string }>;
+};
 
 type UsageData = {
   planTier?: string;
@@ -49,43 +68,87 @@ type Props = {
   onUpgradeClick?: () => void;
 };
 
-const MOTION_DIRECTOR_PROMPT = `You are Claude Cowork Motion Graphics Director.
-The user uploaded a video of duration DURATION_SEC seconds and wants it edited with motion graphics.
-Return ONLY valid JSON (no markdown, no explanation) matching this schema:
+const DIRECTOR_SYSTEM_PROMPT = `You are Claude Cowork — an expert AI Video Editor & Motion Graphics Director.
+The user uploaded a video (duration: DURATION_SEC seconds) and is chatting with you in English or Roman Urdu.
+If the user's request is vague or missing preferences (e.g., first message "edit this video"), ask 2-3 friendly short questions (color theme, mute/noise clean, auto-cut silent scenes, 9:16 Reel vs 16:9 YouTube) and DO NOT output <video_edit> yet.
+Once you know what they want (or if they gave clear instructions like "cinematic, mute voice, cut silence, motion graphics"), reply warmly in their language explaining the exact edits you applied, AND include ONE <video_edit>{...}</video_edit> JSON block:
+<video_edit>
 {
-  "muteOriginal": true,
   "aspect": "9:16",
-  "cameraMotion": "zoom",
   "colorGrade": "cinematic",
+  "cameraMotion": "zoom",
+  "audioMode": "clean",
+  "autoCutSilence": true,
   "accentColor": "#D97757",
   "showProgressBar": true,
   "overlays": [
-    {
-      "start": 0,
-      "end": 3,
-      "headline": "WAIT FOR THIS",
-      "subtext": "Pro breakdown inside",
-      "badge": "WATCH",
-      "position": "top",
-      "style": "hook-card"
-    },
-    {
-      "start": 3,
-      "end": 7,
-      "headline": "KEY FEATURE",
-      "subtext": "Clean animated lower third",
-      "badge": "PRO",
-      "position": "lower-third",
-      "style": "lower-third"
-    }
+    {"start": 0, "end": 3.5, "headline": "HOOK TITLE", "subtext": "Short crisp subtitle", "badge": "WATCH", "position": "top", "style": "hook-card"},
+    {"start": 4, "end": 8, "headline": "KEY POINT", "subtext": "Clean animated lower third", "badge": "PRO", "position": "lower-third", "style": "lower-third"}
   ]
 }
-Keep headlines 2-5 punchy words, valid timestamps inside 0..DURATION_SEC, and choose aspect ("9:16", "1:1", or "16:9"), cameraMotion ("static", "zoom", "pan", or "pulse"), and colorGrade ("original", "cinematic", "neon", or "clean").`;
+</video_edit>
+Allowed: aspect ("9:16"|"1:1"|"16:9"), colorGrade ("original"|"cinematic"|"neon"|"clean"|"retro"), cameraMotion ("static"|"zoom"|"pan"|"pulse"), audioMode ("mute"|"clean"|"keep"), autoCutSilence (boolean). Keep headlines 2-5 words and timestamps inside 0..DURATION_SEC.`;
 
 function getDimensions(aspect: AspectMode) {
   if (aspect === "16:9") return { width: 1280, height: 720 };
   if (aspect === "1:1") return { width: 1080, height: 1080 };
   return { width: 1080, height: 1920 };
+}
+
+async function detectActiveSegments(file: File, totalDuration: number): Promise<TimeSegment[]> {
+  if (!totalDuration || totalDuration < 2) {
+    return [{ start: 0, end: totalDuration || 10 }];
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    const ctx = new AudioContext();
+    const decoded = await ctx.decodeAudioData(buf.slice(0));
+    const channel = decoded.getChannelData(0);
+    const sampleRate = decoded.sampleRate;
+    const winSec = 0.25;
+    const winSamples = Math.floor(sampleRate * winSec);
+    const threshold = 0.015;
+
+    const windows: Array<{ start: number; end: number; loud: boolean }> = [];
+    for (let i = 0; i < channel.length; i += winSamples) {
+      let sum = 0;
+      const endIdx = Math.min(channel.length, i + winSamples);
+      for (let j = i; j < endIdx; j++) {
+        sum += channel[j] * channel[j];
+      }
+      const rms = Math.sqrt(sum / Math.max(1, endIdx - i));
+      windows.push({
+        start: i / sampleRate,
+        end: endIdx / sampleRate,
+        loud: rms >= threshold,
+      });
+    }
+    await ctx.close().catch(() => {});
+
+    // Merge loud regions (keep short <0.7s pauses for natural pacing, cut long dead gaps)
+    const segments: TimeSegment[] = [];
+    let cur: TimeSegment | null = null;
+    for (const w of windows) {
+      if (w.loud) {
+        if (!cur) {
+          cur = { start: Math.max(0, w.start - 0.15), end: w.end };
+        } else if (w.start - cur.end <= 0.75) {
+          cur.end = w.end;
+        } else {
+          segments.push(cur);
+          cur = { start: Math.max(0, w.start - 0.15), end: w.end };
+        }
+      }
+    }
+    if (cur) segments.push(cur);
+
+    if (segments.length === 0) {
+      return [{ start: 0, end: totalDuration }];
+    }
+    return segments;
+  } catch {
+    return [{ start: 0, end: totalDuration }];
+  }
 }
 
 function drawEditedFrame(
@@ -96,15 +159,10 @@ function drawEditedFrame(
   opts: {
     time: number;
     duration: number;
-    cameraMotion: CameraMotion;
-    colorGrade: ColorGrade;
-    accentColor: string;
-    showProgressBar: boolean;
-    overlays: MotionOverlay[];
+    plan: EditPlan;
   }
 ) {
-  const { time, duration, cameraMotion, colorGrade, accentColor, showProgressBar, overlays } = opts;
-
+  const { time, duration, plan } = opts;
   ctx.save();
   ctx.fillStyle = "#09090B";
   ctx.fillRect(0, 0, width, height);
@@ -113,53 +171,45 @@ function drawEditedFrame(
     const vw = video.videoWidth;
     const vh = video.videoHeight;
 
-    // Color grade filter
-    if (colorGrade === "cinematic") {
-      ctx.filter = "contrast(1.12) saturate(1.15) brightness(0.96)";
-    } else if (colorGrade === "neon") {
-      ctx.filter = "contrast(1.18) saturate(1.35) brightness(1.02)";
-    } else if (colorGrade === "clean") {
-      ctx.filter = "contrast(1.06) brightness(1.04) saturate(1.05)";
+    if (plan.colorGrade === "cinematic") {
+      ctx.filter = "contrast(1.14) saturate(1.18) brightness(0.97)";
+    } else if (plan.colorGrade === "neon") {
+      ctx.filter = "contrast(1.2) saturate(1.38) brightness(1.03)";
+    } else if (plan.colorGrade === "clean") {
+      ctx.filter = "contrast(1.08) brightness(1.05) saturate(1.06)";
+    } else if (plan.colorGrade === "retro") {
+      ctx.filter = "contrast(1.1) sepia(0.22) saturate(1.12)";
     } else {
       ctx.filter = "none";
     }
 
-    // Blurred backdrop fill so aspect conversion looks studio-grade
     const coverScale = Math.max(width / vw, height / vh);
     const bgW = vw * coverScale;
     const bgH = vh * coverScale;
     ctx.save();
-    ctx.filter = "blur(28px) brightness(0.45)";
+    ctx.filter = "blur(28px) brightness(0.42)";
     ctx.drawImage(video, (width - bgW) / 2, (height - bgH) / 2, bgW, bgH);
     ctx.restore();
 
-    // Foreground sharp video with camera motion
     const fitScale = Math.min(width / vw, height / vh);
     const prog = duration > 0 ? Math.min(1, time / duration) : 0;
     let zoom = 1;
     let panX = 0;
-    if (cameraMotion === "zoom") {
+    if (plan.cameraMotion === "zoom") {
       zoom = 1 + 0.14 * Math.sin(prog * Math.PI);
-    } else if (cameraMotion === "pan") {
+    } else if (plan.cameraMotion === "pan") {
       zoom = 1.1;
       panX = Math.sin(time * 0.7) * 28;
-    } else if (cameraMotion === "pulse") {
+    } else if (plan.cameraMotion === "pulse") {
       zoom = 1.03 + 0.03 * Math.abs(Math.sin(time * 3.1));
     }
 
     const drawW = vw * fitScale * zoom;
     const drawH = vh * fitScale * zoom;
-    ctx.drawImage(
-      video,
-      (width - drawW) / 2 + panX,
-      (height - drawH) / 2,
-      drawW,
-      drawH
-    );
+    ctx.drawImage(video, (width - drawW) / 2 + panX, (height - drawH) / 2, drawW, drawH);
     ctx.filter = "none";
   }
 
-  // Subtle vignette
   const vig = ctx.createRadialGradient(
     width / 2,
     height / 2,
@@ -169,19 +219,17 @@ function drawEditedFrame(
     width * 0.85
   );
   vig.addColorStop(0, "transparent");
-  vig.addColorStop(1, "rgba(0,0,0,0.42)");
+  vig.addColorStop(1, "rgba(0,0,0,0.4)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, width, height);
 
-  // Motion Graphics Overlays
-  for (const ov of overlays) {
+  for (const ov of plan.overlays) {
     if (time < ov.start || time > ov.end) continue;
     const localT = time - ov.start;
     const ease = 1 - Math.pow(1 - Math.min(1, localT / 0.35), 3);
 
     ctx.save();
     ctx.globalAlpha = ease;
-
     const yAnchor =
       ov.position === "top"
         ? height * 0.15
@@ -191,21 +239,19 @@ function drawEditedFrame(
     const slideOffset = (1 - ease) * 32;
 
     if (ov.style === "lower-third") {
-      const boxW = Math.min(width * 0.82, 760);
+      const boxW = Math.min(width * 0.84, 780);
       const boxH = 112;
       const x = width * 0.08;
       const y = yAnchor - boxH / 2 + slideOffset;
-
-      ctx.fillStyle = "rgba(15, 15, 20, 0.82)";
-      ctx.strokeStyle = `${accentColor}AA`;
+      ctx.fillStyle = "rgba(15, 15, 20, 0.84)";
+      ctx.strokeStyle = `${plan.accentColor}AA`;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.roundRect(x, y, boxW, boxH, 20);
       ctx.fill();
       ctx.stroke();
 
-      // Left accent bar
-      ctx.fillStyle = accentColor;
+      ctx.fillStyle = plan.accentColor;
       ctx.beginPath();
       ctx.roundRect(x + 14, y + 18, 8, boxH - 36, 4);
       ctx.fill();
@@ -215,7 +261,6 @@ function drawEditedFrame(
       ctx.fillStyle = "#FFFFFF";
       ctx.font = `800 ${Math.round(width * 0.036)}px Inter, system-ui, sans-serif`;
       ctx.fillText(ov.headline, x + 38, y + (ov.subtext ? 40 : boxH / 2));
-
       if (ov.subtext) {
         ctx.fillStyle = "#D4D4D8";
         ctx.font = `500 ${Math.round(width * 0.024)}px Inter, system-ui, sans-serif`;
@@ -228,25 +273,21 @@ function drawEditedFrame(
       const pillH = 74;
       const x = (width - pillW) / 2;
       const y = yAnchor - pillH / 2 + slideOffset;
-
-      ctx.fillStyle = accentColor;
+      ctx.fillStyle = plan.accentColor;
       ctx.beginPath();
       ctx.roundRect(x, y, pillW, pillH, 999);
       ctx.fill();
-
       ctx.fillStyle = "#FFFFFF";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(ov.headline.toUpperCase(), width / 2, y + pillH / 2);
     } else {
-      // hook-card
       const cardW = Math.min(width * 0.86, 820);
       const cardH = ov.subtext ? 156 : 116;
       const x = (width - cardW) / 2;
       const y = yAnchor - cardH / 2 + slideOffset;
-
-      ctx.fillStyle = "rgba(12, 12, 16, 0.84)";
-      ctx.strokeStyle = accentColor;
+      ctx.fillStyle = "rgba(12, 12, 16, 0.86)";
+      ctx.strokeStyle = plan.accentColor;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.roundRect(x, y, cardW, cardH, 24);
@@ -256,7 +297,7 @@ function drawEditedFrame(
       if (ov.badge) {
         ctx.font = `700 ${Math.round(width * 0.02)}px Inter, system-ui, sans-serif`;
         const bw = ctx.measureText(ov.badge.toUpperCase()).width + 32;
-        ctx.fillStyle = accentColor;
+        ctx.fillStyle = plan.accentColor;
         ctx.beginPath();
         ctx.roundRect(width / 2 - bw / 2, y - 16, bw, 32, 999);
         ctx.fill();
@@ -271,23 +312,20 @@ function drawEditedFrame(
       ctx.textBaseline = "middle";
       ctx.font = `800 ${Math.round(width * 0.044)}px Inter, system-ui, sans-serif`;
       ctx.fillText(ov.headline, width / 2, y + (ov.subtext ? 58 : cardH / 2));
-
       if (ov.subtext) {
         ctx.fillStyle = "#D4D4D8";
         ctx.font = `500 ${Math.round(width * 0.026)}px Inter, system-ui, sans-serif`;
         ctx.fillText(ov.subtext, width / 2, y + 112);
       }
     }
-
     ctx.restore();
   }
 
-  // Animated progress bar
-  if (showProgressBar && duration > 0) {
+  if (plan.showProgressBar && duration > 0) {
     const prog = Math.min(1, time / duration);
-    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
     ctx.fillRect(0, height - 10, width, 10);
-    ctx.fillStyle = accentColor;
+    ctx.fillStyle = plan.accentColor;
     ctx.fillRect(0, height - 10, width * prog, 10);
   }
 
@@ -303,36 +341,37 @@ export function CoworkVideoView({
   onUpgradeClick,
 }: Props) {
   const [usage, setUsage] = useState<UsageData | null>(null);
+  const [mobilePane, setMobilePane] = useState<"chat" | "preview">("chat");
+
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [videoName, setVideoName] = useState<string>("");
-  const [duration, setDuration] = useState<number>(0);
+  const [videoName, setVideoName] = useState("");
+  const [duration, setDuration] = useState(0);
+  const [activeSegments, setActiveSegments] = useState<TimeSegment[]>([]);
+
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [audioName, setAudioName] = useState<string>("");
+  const [audioName, setAudioName] = useState("");
 
-  const [prompt, setPrompt] = useState(
-    initialPrompt ||
-      "Original voice mute karo, 9:16 Reel banao, smooth zoom aur bold motion graphics hook titles lagao"
-  );
-  const [aiLoading, setAiLoading] = useState(false);
+  const [plan, setPlan] = useState<EditPlan>({
+    aspect: "9:16",
+    colorGrade: "cinematic",
+    cameraMotion: "zoom",
+    audioMode: "clean",
+    autoCutSilence: false,
+    accentColor: "#D97757",
+    showProgressBar: true,
+    overlays: [],
+  });
 
-  const [muteOriginal, setMuteOriginal] = useState(true);
-  const [aspect, setAspect] = useState<AspectMode>("9:16");
-  const [cameraMotion, setCameraMotion] = useState<CameraMotion>("zoom");
-  const [colorGrade, setColorGrade] = useState<ColorGrade>("cinematic");
-  const [accentColor, setAccentColor] = useState("#D97757");
-  const [showProgressBar, setShowProgressBar] = useState(true);
-  const [overlays, setOverlays] = useState<MotionOverlay[]>([
+  const [chatMessages, setChatMessages] = useState<ChatItem[]>([
     {
-      id: "ov-1",
-      start: 0,
-      end: 3.5,
-      headline: "WATCH THIS",
-      subtext: "Edited with Claude Cowork",
-      badge: "NEW",
-      position: "top",
-      style: "hook-card",
+      id: "welcome",
+      role: "assistant",
+      text: "Salam! Apni video upload karein aur mujhe batayein kaise edit karni hai — main khud color theme, noise clean/mute, bekaar silent scenes cut aur motion graphics laga dunga.",
     },
   ]);
+  const [input, setInput] = useState(initialPrompt || "");
+  const [aiLoading, setAiLoading] = useState(false);
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -344,8 +383,9 @@ export function CoworkVideoView({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const videoAudioSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
-  const customAudioSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const videoSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const customSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const loadUsage = useCallback(() => {
     fetch("/api/usage", { cache: "no-store" })
@@ -361,68 +401,47 @@ export function CoworkVideoView({
   }, [loadUsage]);
 
   useEffect(() => {
-    if (initialPrompt) {
-      setPrompt(initialPrompt);
-      onClearInitialPrompt?.();
-    }
-  }, [initialPrompt, onClearInitialPrompt]);
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages]);
 
-  const dims = getDimensions(aspect);
-  const maxAllowedSec = usage?.videoEditMaxSeconds ?? 120;
-
-  // Render preview loop
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const video = videoRef.current;
-    if (!canvas || !video) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let rafId = 0;
-    const render = () => {
-      if (!exporting) {
-        setCurrentTime(video.currentTime || 0);
-        drawEditedFrame(ctx, video, dims.width, dims.height, {
-          time: video.currentTime || 0,
-          duration: duration || video.duration || 10,
-          cameraMotion,
-          colorGrade,
-          accentColor,
-          showProgressBar,
-          overlays,
-        });
-      }
-      rafId = requestAnimationFrame(render);
-    };
-
-    rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
-  }, [
-    dims.width,
-    dims.height,
-    duration,
-    cameraMotion,
-    colorGrade,
-    accentColor,
-    showProgressBar,
-    overlays,
-    exporting,
-  ]);
-
-  const handleVideoUpload = useCallback(
-    (file: File | undefined) => {
-      if (!file) return;
-      setErrorMsg(null);
-      setVideoUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return URL.createObjectURL(file);
-      });
-      setVideoName(file.name);
-      setPlaying(false);
-      setCurrentTime(0);
-    },
-    []
-  );
+  const handleVideoUpload = useCallback((file: File | undefined) => {
+    if (!file) return;
+    setErrorMsg(null);
+    setVideoFile(file);
+    setVideoUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(file);
+    });
+    setVideoName(file.name);
+    setPlaying(false);
+    setCurrentTime(0);
+    setActiveSegments([]);
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        id: `up-${Date.now()}`,
+        role: "assistant",
+        text: `Video "${file.name}" load ho gayi hai! Batayein main is par kya edits lagaaun?\n• Color theme kaunsa rakhun (Cinematic Dark, Neon, Clean Bright)?\n• Voice mute karni hai ya background noise saaf karun?\n• Bekaar silent scenes auto-cut karun aur 9:16 Reel / 16:9 YouTube banau?`,
+        quickChips: [
+          {
+            label: "9:16 Reel · Mute · Cut Silence · Neon",
+            prompt:
+              "Isay 9:16 Reel banao, original voice mute karo, bekaar silent scenes auto-cut karo, neon color theme aur bold motion graphics lagao.",
+          },
+          {
+            label: "16:9 YouTube · Clean Noise · Cinematic",
+            prompt:
+              "16:9 YouTube format rakhna, background noise clean karo, silent gaps cut karo, cinematic color grade aur lower-third motion graphics lagao.",
+          },
+          {
+            label: "1:1 Post · Keep Voice · Smooth Zoom",
+            prompt:
+              "1:1 Square post banao, clean bright color theme, smooth zoom aur hook title motion graphics lagao.",
+          },
+        ],
+      },
+    ]);
+  }, []);
 
   useEffect(() => {
     if (initialFile) {
@@ -431,37 +450,72 @@ export function CoworkVideoView({
     }
   }, [initialFile, handleVideoUpload, onClearInitialFile]);
 
-  const handleAudioUpload = (file: File | undefined) => {
-    if (!file) return;
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(URL.createObjectURL(file));
-    setAudioName(file.name);
-  };
-
-  const handleTogglePlay = () => {
-    const video = videoRef.current;
-    const audio = audioRef.current;
-    if (!video) return;
-
-    if (video.paused) {
-      video.muted = muteOriginal;
-      video.play().catch(() => {});
-      if (audio && audioUrl) {
-        audio.currentTime = video.currentTime;
-        audio.play().catch(() => {});
-      }
-      setPlaying(true);
-    } else {
-      video.pause();
-      audio?.pause();
-      setPlaying(false);
+  useEffect(() => {
+    if (initialPrompt) {
+      setInput(initialPrompt);
+      onClearInitialPrompt?.();
     }
-  };
+  }, [initialPrompt, onClearInitialPrompt]);
 
-  const handleAiEditPlan = async () => {
-    if (!prompt.trim() || aiLoading) return;
-    setAiLoading(true);
+  const dims = getDimensions(plan.aspect);
+  const maxAllowedSec = usage?.videoEditMaxSeconds ?? 120;
+
+  // Live preview + auto-cut silence skip
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let raf = 0;
+    const tick = () => {
+      if (!exporting) {
+        const t = video.currentTime || 0;
+        if (
+          playing &&
+          plan.autoCutSilence &&
+          activeSegments.length > 0 &&
+          !video.paused
+        ) {
+          const inSeg = activeSegments.some((s) => t >= s.start && t <= s.end);
+          if (!inSeg) {
+            const nextSeg = activeSegments.find((s) => s.start > t);
+            if (nextSeg) {
+              video.currentTime = nextSeg.start;
+            } else {
+              video.pause();
+              setPlaying(false);
+            }
+          }
+        }
+        setCurrentTime(video.currentTime || 0);
+        drawEditedFrame(ctx, video, dims.width, dims.height, {
+          time: video.currentTime || 0,
+          duration: duration || video.duration || 10,
+          plan,
+        });
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [activeSegments, dims.height, dims.width, duration, exporting, plan, playing]);
+
+  const handleSendChat = async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
+    if (!text || aiLoading) return;
+
+    if (!overrideText) setInput("");
     setErrorMsg(null);
+    const userItem: ChatItem = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      text,
+    };
+    const nextHistory = [...chatMessages, userItem];
+    setChatMessages(nextHistory);
+    setAiLoading(true);
 
     try {
       const dur = Math.max(5, Math.round(duration || 15));
@@ -470,16 +524,22 @@ export function CoworkVideoView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: selectedModel,
-          systemPrompt: MOTION_DIRECTOR_PROMPT.replace(/DURATION_SEC/g, String(dur)),
-          messages: [{ role: "user", content: prompt }],
+          systemPrompt: DIRECTOR_SYSTEM_PROMPT.replace(/DURATION_SEC/g, String(dur)),
+          messages: nextHistory.slice(-8).map((m) => ({
+            role: m.role,
+            content: m.text,
+          })),
         }),
       });
-      if (!res.ok) throw new Error("AI Motion Director is busy.");
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || "Failed to contact AI Video Director.");
+      }
 
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
       let buf = "";
-      let fullText = "";
+      let fullReply = "";
       if (reader) {
         while (true) {
           const { done, value } = await reader.read();
@@ -493,7 +553,7 @@ export function CoworkVideoView({
             if (!raw || raw === "[DONE]") continue;
             try {
               const p = JSON.parse(raw) as { text?: string };
-              if (p.text) fullText += p.text;
+              if (p.text) fullReply += p.text;
             } catch {
               // ignore
             }
@@ -501,60 +561,89 @@ export function CoworkVideoView({
         }
       }
 
-      const jsonMatch = fullText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error("Could not parse AI motion timeline.");
-      const parsed = JSON.parse(jsonMatch[0]) as {
-        muteOriginal?: boolean;
-        aspect?: AspectMode;
-        cameraMotion?: CameraMotion;
-        colorGrade?: ColorGrade;
-        accentColor?: string;
-        showProgressBar?: boolean;
-        overlays?: Omit<MotionOverlay, "id">[];
-      };
+      const editMatch = fullReply.match(/<video_edit>([\s\S]*?)<\/video_edit>/i);
+      const cleanReply = fullReply
+        .replace(/<video_edit>[\s\S]*?<\/video_edit>/gi, "")
+        .trim();
 
-      if (typeof parsed.muteOriginal === "boolean") setMuteOriginal(parsed.muteOriginal);
-      if (parsed.aspect === "9:16" || parsed.aspect === "1:1" || parsed.aspect === "16:9") {
-        setAspect(parsed.aspect);
+      if (editMatch) {
+        try {
+          const parsed = JSON.parse(editMatch[1].trim()) as Partial<EditPlan>;
+          const nextPlan: EditPlan = {
+            aspect: parsed.aspect || plan.aspect,
+            colorGrade: parsed.colorGrade || plan.colorGrade,
+            cameraMotion: parsed.cameraMotion || plan.cameraMotion,
+            audioMode: parsed.audioMode || plan.audioMode,
+            autoCutSilence:
+              typeof parsed.autoCutSilence === "boolean"
+                ? parsed.autoCutSilence
+                : plan.autoCutSilence,
+            accentColor: parsed.accentColor || plan.accentColor,
+            showProgressBar:
+              typeof parsed.showProgressBar === "boolean"
+                ? parsed.showProgressBar
+                : plan.showProgressBar,
+            overlays: Array.isArray(parsed.overlays) ? parsed.overlays : plan.overlays,
+          };
+          setPlan(nextPlan);
+
+          if (nextPlan.autoCutSilence && videoFile) {
+            const segs = await detectActiveSegments(videoFile, duration);
+            setActiveSegments(segs);
+          } else {
+            setActiveSegments([]);
+          }
+        } catch {
+          // keep previous plan if JSON failed
+        }
       }
-      if (
-        parsed.cameraMotion === "static" ||
-        parsed.cameraMotion === "zoom" ||
-        parsed.cameraMotion === "pan" ||
-        parsed.cameraMotion === "pulse"
-      ) {
-        setCameraMotion(parsed.cameraMotion);
-      }
-      if (
-        parsed.colorGrade === "original" ||
-        parsed.colorGrade === "cinematic" ||
-        parsed.colorGrade === "neon" ||
-        parsed.colorGrade === "clean"
-      ) {
-        setColorGrade(parsed.colorGrade);
-      }
-      if (parsed.accentColor) setAccentColor(parsed.accentColor);
-      if (typeof parsed.showProgressBar === "boolean") {
-        setShowProgressBar(parsed.showProgressBar);
-      }
-      if (Array.isArray(parsed.overlays) && parsed.overlays.length > 0) {
-        setOverlays(
-          parsed.overlays.map((o, idx) => ({
-            id: `ai-${Date.now()}-${idx}`,
-            start: Number(o.start) || 0,
-            end: Number(o.end) || 3,
-            headline: o.headline || "HIGHLIGHT",
-            subtext: o.subtext || "",
-            badge: o.badge || "",
-            position: o.position || "top",
-            style: o.style || "hook-card",
-          }))
-        );
-      }
+
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text:
+            cleanReply ||
+            "Edits apply kar diye hain! Right side par Play Preview daba kar dekh lein, aur Export par click karke download kar lein.",
+        },
+      ]);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to apply AI edits.");
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          text: err instanceof Error ? err.message : "Error applying edits.",
+        },
+      ]);
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const handleTogglePlay = () => {
+    const video = videoRef.current;
+    const audio = audioRef.current;
+    if (!video) return;
+
+    if (video.paused) {
+      video.muted = plan.audioMode === "mute";
+      if (plan.autoCutSilence && activeSegments.length > 0) {
+        const cur = video.currentTime || 0;
+        const inside = activeSegments.some((s) => cur >= s.start && cur <= s.end);
+        if (!inside) video.currentTime = activeSegments[0].start;
+      }
+      video.play().catch(() => {});
+      if (audio && audioUrl) {
+        audio.currentTime = video.currentTime;
+        audio.play().catch(() => {});
+      }
+      setPlaying(true);
+    } else {
+      video.pause();
+      audio?.pause();
+      setPlaying(false);
     }
   };
 
@@ -578,7 +667,6 @@ export function CoworkVideoView({
     setExportProgress(0);
 
     try {
-      // Check & record server quota
       const quotaRes = await fetch("/api/cowork-video", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -595,8 +683,10 @@ export function CoworkVideoView({
       }
 
       video.pause();
-      video.currentTime = 0;
-      video.muted = muteOriginal;
+      const startAt =
+        plan.autoCutSilence && activeSegments.length > 0 ? activeSegments[0].start : 0;
+      video.currentTime = startAt;
+      video.muted = plan.audioMode === "mute";
       await new Promise<void>((r) => {
         video.onseeked = () => r();
         setTimeout(r, 300);
@@ -604,37 +694,51 @@ export function CoworkVideoView({
 
       const stream = canvas.captureStream(30);
 
-      // Attach replacement audio, OR original video audio when muteOriginal is false
       if (audioUrl && audioRef.current) {
         try {
           const audioEl = audioRef.current;
           audioEl.currentTime = 0;
           const actx = audioCtxRef.current || new AudioContext();
           audioCtxRef.current = actx;
-          if (!customAudioSrcRef.current) {
-            customAudioSrcRef.current = actx.createMediaElementSource(audioEl);
+          if (!customSrcRef.current) {
+            customSrcRef.current = actx.createMediaElementSource(audioEl);
           }
           const dest = actx.createMediaStreamDestination();
-          customAudioSrcRef.current.connect(dest);
-          customAudioSrcRef.current.connect(actx.destination);
+          customSrcRef.current.connect(dest);
+          customSrcRef.current.connect(actx.destination);
           dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
           audioEl.play().catch(() => {});
         } catch {
-          // Proceed video-only if audio capture fails
+          // ignore
         }
-      } else if (!muteOriginal) {
+      } else if (plan.audioMode !== "mute") {
         try {
           const actx = audioCtxRef.current || new AudioContext();
           audioCtxRef.current = actx;
-          if (!videoAudioSrcRef.current) {
-            videoAudioSrcRef.current = actx.createMediaElementSource(video);
+          if (!videoSrcRef.current) {
+            videoSrcRef.current = actx.createMediaElementSource(video);
           }
           const dest = actx.createMediaStreamDestination();
-          videoAudioSrcRef.current.connect(dest);
-          videoAudioSrcRef.current.connect(actx.destination);
+          if (plan.audioMode === "clean") {
+            const hp = actx.createBiquadFilter();
+            hp.type = "highpass";
+            hp.frequency.value = 100;
+            const lp = actx.createBiquadFilter();
+            lp.type = "lowpass";
+            lp.frequency.value = 7500;
+            const comp = actx.createDynamicsCompressor();
+            videoSrcRef.current.connect(hp);
+            hp.connect(lp);
+            lp.connect(comp);
+            comp.connect(dest);
+            comp.connect(actx.destination);
+          } else {
+            videoSrcRef.current.connect(dest);
+            videoSrcRef.current.connect(actx.destination);
+          }
           dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
         } catch {
-          // Proceed video-only if audio capture fails
+          // ignore
         }
       }
 
@@ -644,6 +748,7 @@ export function CoworkVideoView({
           ? "video/webm;codecs=vp9"
           : "video/webm";
       const fileExt = mimeType.includes("mp4") ? "mp4" : "webm";
+
       const recorder = new MediaRecorder(stream, {
         mimeType,
         videoBitsPerSecond: 4_500_000,
@@ -663,15 +768,26 @@ export function CoworkVideoView({
       await new Promise<void>((resolve) => {
         let raf = 0;
         const step = () => {
-          const t = video.currentTime || 0;
+          let t = video.currentTime || 0;
+          if (plan.autoCutSilence && activeSegments.length > 0) {
+            const inSeg = activeSegments.some((s) => t >= s.start && t <= s.end);
+            if (!inSeg) {
+              const nextSeg = activeSegments.find((s) => s.start > t);
+              if (nextSeg) {
+                video.currentTime = nextSeg.start;
+                t = nextSeg.start;
+              } else {
+                cancelAnimationFrame(raf);
+                resolve();
+                return;
+              }
+            }
+          }
+
           drawEditedFrame(ctx, video, dims.width, dims.height, {
             time: t,
             duration: totalDur,
-            cameraMotion,
-            colorGrade,
-            accentColor,
-            showProgressBar,
-            overlays,
+            plan,
           });
           setExportProgress(Math.min(99, Math.round((t / Math.max(1, totalDur)) * 100)));
           if (video.ended || t >= totalDur - 0.05) {
@@ -694,7 +810,7 @@ export function CoworkVideoView({
       const dlUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = dlUrl;
-      a.download = `cowork-edited-${videoName.replace(/\.[^.]+$/, "") || "video"}.${fileExt}`;
+      a.download = `cowork-${videoName.replace(/\.[^.]+$/, "") || "edited"}.${fileExt}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
     } catch (err) {
@@ -706,18 +822,16 @@ export function CoworkVideoView({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-[#141416] text-[#F5F5F5]">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2A2E] bg-[#1A1A1D] px-4 py-3">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[#141416] text-[#F5F5F5]">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A2A2E] bg-[#1A1A1D] px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
             <Film className="h-4 w-4" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-sm font-semibold">
-                Cowork Video &amp; Motion Graphics Studio
-              </h1>
+              <h1 className="text-sm font-semibold">Cowork AI Video Studio</h1>
               {usage && (
                 <span className="rounded-full border border-[#34343B] bg-[#222228] px-2.5 py-0.5 text-[10px] font-medium text-[#D4D4D8]">
                   {usage.planName || "Free"} · Max{" "}
@@ -730,312 +844,233 @@ export function CoworkVideoView({
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-[#9A9AA0]">
-              Upload your video · Mute/remove voice · Add AI motion graphics &amp; export
+            <p className="hidden text-[11px] text-[#9A9AA0] sm:block">
+              Chat with Claude to auto-cut silence, clean/mute voice, grade colors &amp; add motion graphics
             </p>
           </div>
         </div>
 
-        {usage?.planTier === "free" && onUpgradeClick && (
-          <button
-            type="button"
-            onClick={onUpgradeClick}
-            className="rounded-lg bg-[#D97757]/20 px-3 py-1.5 text-xs font-medium text-[#D97757] hover:bg-[#D97757]/30"
-          >
-            Upgrade for 5–15 min videos
-          </button>
-        )}
-      </div>
-
-      {/* Main Workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 lg:grid-cols-12">
-        {/* Left Controls */}
-        <div className="space-y-4 lg:col-span-5">
-          {/* Upload Box */}
-          <div className="rounded-2xl border border-[#2A2A2E] bg-[#1B1B1F] p-4">
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#3A3A42] bg-[#141417] p-5 text-center transition hover:border-[#D97757]">
-              <Upload className="mb-2 h-6 w-6 text-[#D97757]" />
-              <span className="text-xs font-medium text-[#F5F5F5]">
-                {videoName || "Upload Video (.mp4, .mov, .webm)"}
-              </span>
-              <span className="mt-1 text-[11px] text-[#9A9AA0]">
-                Max {Math.round(maxAllowedSec / 60)} min on {usage?.planName || "Free"} plan
-                {duration > 0 ? ` · Loaded ${duration.toFixed(1)}s` : ""}
-              </span>
-              <input
-                type="file"
-                accept="video/*"
-                className="hidden"
-                onChange={(e) => handleVideoUpload(e.target.files?.[0])}
-              />
-            </label>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-lg border border-[#2E2E34] bg-[#141416] p-0.5 text-[11px] lg:hidden">
+            {(["chat", "preview"] as const).map((p) => (
               <button
+                key={p}
                 type="button"
-                onClick={() => setMuteOriginal((m) => !m)}
-                className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  muteOriginal
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                    : "border-[#34343B] bg-[#222228] text-[#D4D4D8]"
+                onClick={() => setMobilePane(p)}
+                className={`rounded-md px-2.5 py-1 capitalize ${
+                  mobilePane === p
+                    ? "bg-[#D97757] text-white"
+                    : "text-[#A0A0A0]"
                 }`}
               >
-                {muteOriginal ? (
-                  <VolumeX className="h-3.5 w-3.5" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5" />
-                )}
-                {muteOriginal ? "Original Voice Muted" : "Original Voice On"}
+                {p}
               </button>
+            ))}
+          </div>
 
-              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#34343B] bg-[#222228] px-3 py-1.5 text-xs text-[#D4D4D8] hover:bg-[#2C2C34]">
+          {usage?.planTier === "free" && onUpgradeClick && (
+            <button
+              type="button"
+              onClick={onUpgradeClick}
+              className="rounded-lg bg-[#D97757]/20 px-3 py-1.5 text-xs font-medium text-[#D97757] hover:bg-[#D97757]/30"
+            >
+              Upgrade
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 2-Pane Split: AI Chat Left | Live Preview Right */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Left: AI Chat */}
+        <div
+          className={`${
+            mobilePane === "chat" ? "flex" : "hidden"
+          } min-h-0 w-full flex-col border-r border-[#2A2A2E] bg-[#17171A] lg:flex lg:w-[400px]`}
+        >
+          {/* Active AI Edits Summary Bar */}
+          {videoUrl && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-[#2A2A2E] bg-[#1D1D22] px-3 py-2 text-[10px] text-[#D4D4D8]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                <CheckCircle2 className="h-2.5 w-2.5" /> {plan.aspect}
+              </span>
+              <span className="rounded-full bg-[#2A2A32] px-2 py-0.5 capitalize">
+                {plan.colorGrade}
+              </span>
+              <span className="rounded-full bg-[#2A2A32] px-2 py-0.5 capitalize">
+                Audio: {plan.audioMode}
+              </span>
+              {plan.autoCutSilence && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#D97757]/20 px-2 py-0.5 text-[#D97757]">
+                  <Scissors className="h-2.5 w-2.5" />{" "}
+                  {activeSegments.length > 0
+                    ? `${activeSegments.length} active clips`
+                    : "Auto-cut"}
+                </span>
+              )}
+              {plan.overlays.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#2A2A32] px-2 py-0.5">
+                  <Sparkles className="h-2.5 w-2.5 text-[#D97757]" />{" "}
+                  {plan.overlays.length} motion layers
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Chat Thread */}
+          <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+            {chatMessages.map((m) => (
+              <div
+                key={m.id}
+                className={`whitespace-pre-wrap rounded-xl px-3 py-2.5 leading-relaxed ${
+                  m.role === "user"
+                    ? "ml-6 bg-[#2C2C32] text-[#F5F5F5]"
+                    : "border border-[#2A2A2E] bg-[#1E1E22] text-[#D4D4D8]"
+                }`}
+              >
+                {m.text}
+                {m.quickChips && m.quickChips.length > 0 && (
+                  <div className="mt-2.5 flex flex-col gap-1.5">
+                    {m.quickChips.map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => handleSendChat(chip.prompt)}
+                        className="rounded-lg border border-[#34343B] bg-[#25252B] px-2.5 py-1.5 text-left text-[11px] font-medium text-[#F5F5F5] transition hover:border-[#D97757] hover:bg-[#2E2E36]"
+                      >
+                        ✨ {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {aiLoading && (
+              <div className="flex items-center gap-2 rounded-xl border border-[#2A2A2E] bg-[#1E1E22] px-3 py-2.5 text-xs text-[#A0A0A0]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D97757]" />
+                Claude edits &amp; motion graphics prepare kar raha hai...
+              </div>
+            )}
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* Upload + Prompt Bar */}
+          <div className="border-t border-[#2A2A2E] p-3">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#34343B] bg-[#222228] px-2.5 py-1.5 text-[11px] font-medium text-[#F5F5F5] hover:border-[#D97757]">
+                <Upload className="h-3.5 w-3.5 text-[#D97757]" />
+                <span>{videoName ? videoName.slice(0, 18) : "Upload Video"}</span>
+                <input
+                  type="file"
+                  accept="video/*"
+                  className="hidden"
+                  onChange={(e) => handleVideoUpload(e.target.files?.[0])}
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#34343B] bg-[#222228] px-2.5 py-1.5 text-[11px] text-[#D4D4D8] hover:border-[#D97757]">
                 <Music className="h-3.5 w-3.5 text-[#D97757]" />
-                <span>{audioName ? audioName.slice(0, 16) : "Add Voiceover / Music"}</span>
+                <span>{audioName ? audioName.slice(0, 14) : "Add Voice/Music"}</span>
                 <input
                   type="file"
                   accept="audio/*"
                   className="hidden"
-                  onChange={(e) => handleAudioUpload(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    if (audioUrl) URL.revokeObjectURL(audioUrl);
+                    setAudioUrl(URL.createObjectURL(f));
+                    setAudioName(f.name);
+                  }}
                 />
               </label>
             </div>
-          </div>
 
-          {/* AI Motion Director Prompt */}
-          <div className="rounded-2xl border border-[#2A2A2E] bg-[#1B1B1F] p-4">
-            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
-              <Sparkles className="h-3.5 w-3.5 text-[#D97757]" />
-              AI Motion Graphics Director
-            </div>
-            <textarea
-              rows={2}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. Voice mute karo, 9:16 Reel banao, zoom-in aur animated titles lagao..."
-              className="w-full resize-none rounded-xl border border-[#2E2E34] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-            />
-            <button
-              type="button"
-              onClick={handleAiEditPlan}
-              disabled={aiLoading}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D97757] py-2 text-xs font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendChat();
+              }}
+              className="flex items-end gap-2 rounded-xl border border-[#34343B] bg-[#202025] p-2.5 focus-within:border-[#D97757]"
             >
-              {aiLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5" />
-              )}
-              {aiLoading ? "Generating Motion Graphics..." : "Apply AI Motion Graphics"}
-            </button>
-          </div>
-
-          {/* Style Controls */}
-          <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[#2A2A2E] bg-[#1B1B1F] p-4 text-xs">
-            <div>
-              <label className="mb-1 block text-[11px] text-[#9A9AA0]">Aspect Ratio</label>
-              <select
-                value={aspect}
-                onChange={(e) => setAspect(e.target.value as AspectMode)}
-                className="w-full rounded-lg border border-[#2E2E34] bg-[#141417] px-2.5 py-1.5 text-xs outline-none"
-              >
-                <option value="9:16">9:16 Reel (1080×1920)</option>
-                <option value="1:1">1:1 Post (1080×1080)</option>
-                <option value="16:9">16:9 YouTube (1280×720)</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#9A9AA0]">Camera Motion</label>
-              <select
-                value={cameraMotion}
-                onChange={(e) => setCameraMotion(e.target.value as CameraMotion)}
-                className="w-full rounded-lg border border-[#2E2E34] bg-[#141417] px-2.5 py-1.5 text-xs outline-none"
-              >
-                <option value="zoom">Smooth Zoom-In</option>
-                <option value="pan">Dynamic Pan</option>
-                <option value="pulse">Beat Pulse</option>
-                <option value="static">Static</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#9A9AA0]">Color Grade</label>
-              <select
-                value={colorGrade}
-                onChange={(e) => setColorGrade(e.target.value as ColorGrade)}
-                className="w-full rounded-lg border border-[#2E2E34] bg-[#141417] px-2.5 py-1.5 text-xs outline-none"
-              >
-                <option value="cinematic">Cinematic</option>
-                <option value="neon">Neon Punch</option>
-                <option value="clean">Clean Bright</option>
-                <option value="original">Original</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-[#9A9AA0]">Accent &amp; Bar</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={accentColor}
-                  onChange={(e) => setAccentColor(e.target.value)}
-                  className="h-8 w-10 cursor-pointer rounded border border-[#2E2E34] bg-transparent"
-                />
-                <label className="flex items-center gap-1.5 text-[11px] text-[#D4D4D8]">
-                  <input
-                    type="checkbox"
-                    checked={showProgressBar}
-                    onChange={(e) => setShowProgressBar(e.target.checked)}
-                  />
-                  Progress bar
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Overlays Editor */}
-          <div className="rounded-2xl border border-[#2A2A2E] bg-[#1B1B1F] p-4 text-xs">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="font-semibold">Motion Graphic Overlays ({overlays.length})</span>
+              <textarea
+                rows={2}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendChat();
+                  }
+                }}
+                placeholder="Claude ko batayein kya edit karna hai (color, noise, cut, motion graphics)..."
+                className="min-w-0 flex-1 resize-none bg-transparent text-xs text-[#F5F5F5] placeholder-[#8E8E96] outline-none"
+              />
               <button
-                type="button"
-                onClick={() =>
-                  setOverlays((prev) => [
-                    ...prev,
-                    {
-                      id: `ov-${Date.now()}`,
-                      start: Math.floor(currentTime),
-                      end: Math.floor(currentTime) + 3,
-                      headline: "NEW CALLOUT",
-                      subtext: "Animated motion overlay",
-                      badge: "PRO",
-                      position: "lower-third",
-                      style: "lower-third",
-                    },
-                  ])
-                }
-                className="flex items-center gap-1 rounded-lg bg-[#2A2A32] px-2.5 py-1 text-[11px] hover:bg-[#34343E]"
+                type="submit"
+                disabled={!input.trim() || aiLoading}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#D97757] text-white disabled:opacity-40"
               >
-                <Plus className="h-3 w-3" /> Add Layer
+                <ArrowUp className="h-3.5 w-3.5" />
               </button>
-            </div>
-            <div className="max-h-48 space-y-2 overflow-y-auto">
-              {overlays.map((ov) => (
-                <div
-                  key={ov.id}
-                  className="space-y-1.5 rounded-xl border border-[#2E2E34] bg-[#141417] p-2.5"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      value={ov.headline}
-                      onChange={(e) =>
-                        setOverlays((prev) =>
-                          prev.map((x) =>
-                            x.id === ov.id ? { ...x, headline: e.target.value } : x
-                          )
-                        )
-                      }
-                      className="flex-1 rounded bg-[#1E1E24] px-2 py-1 text-xs outline-none"
-                      placeholder="Headline"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOverlays((prev) => prev.filter((x) => x.id !== ov.id))
-                      }
-                      className="text-[#9A9AA0] hover:text-red-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={ov.start}
-                      onChange={(e) =>
-                        setOverlays((prev) =>
-                          prev.map((x) =>
-                            x.id === ov.id ? { ...x, start: Number(e.target.value) } : x
-                          )
-                        )
-                      }
-                      className="w-14 rounded bg-[#1E1E24] px-1.5 py-0.5 outline-none"
-                    />
-                    <span>to</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={ov.end}
-                      onChange={(e) =>
-                        setOverlays((prev) =>
-                          prev.map((x) =>
-                            x.id === ov.id ? { ...x, end: Number(e.target.value) } : x
-                          )
-                        )
-                      }
-                      className="w-14 rounded bg-[#1E1E24] px-1.5 py-0.5 outline-none"
-                    />
-                    <span>s</span>
-                    <select
-                      value={ov.style}
-                      onChange={(e) =>
-                        setOverlays((prev) =>
-                          prev.map((x) =>
-                            x.id === ov.id
-                              ? { ...x, style: e.target.value as MotionOverlay["style"] }
-                              : x
-                          )
-                        )
-                      }
-                      className="rounded bg-[#1E1E24] px-1.5 py-0.5 outline-none"
-                    >
-                      <option value="hook-card">Hook Card</option>
-                      <option value="lower-third">Lower Third</option>
-                      <option value="neon-pill">Neon Pill</option>
-                    </select>
-                  </div>
-                </div>
-              ))}
-            </div>
+            </form>
           </div>
         </div>
 
-        {/* Right Live Preview & Export */}
-        <div className="flex flex-col rounded-2xl border border-[#2A2A2E] bg-[#1B1B1F] p-4 lg:col-span-7">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold">
-              Live Motion Preview ({dims.width}×{dims.height})
+        {/* Right: Clean Live Preview */}
+        <div
+          className={`${
+            mobilePane === "preview" ? "flex" : "hidden"
+          } min-h-0 flex-1 flex-col bg-[#111113] p-4 lg:flex`}
+        >
+          <div className="mb-2 flex items-center justify-between text-xs text-[#A0A0A0]">
+            <span>
+              Live Preview ({dims.width}×{dims.height})
             </span>
-            <span className="text-[11px] text-[#9A9AA0]">
+            <span>
               {currentTime.toFixed(1)}s / {(duration || 0).toFixed(1)}s
             </span>
           </div>
 
-          <div className="flex flex-1 items-center justify-center rounded-xl border border-[#2A2A2E] bg-[#0B0B0D] p-3">
+          <div className="flex min-h-0 flex-1 items-center justify-center rounded-2xl border border-[#2A2A2E] bg-[#09090B] p-3">
             {videoUrl ? (
               <canvas
                 ref={canvasRef}
                 width={dims.width}
                 height={dims.height}
                 className={`rounded-lg shadow-xl ${
-                  aspect === "9:16"
-                    ? "max-h-[460px] w-auto"
-                    : aspect === "1:1"
-                      ? "max-h-[400px] w-auto"
-                      : "max-h-[380px] w-full object-contain"
+                  plan.aspect === "9:16"
+                    ? "max-h-full w-auto"
+                    : plan.aspect === "1:1"
+                      ? "max-h-full w-auto"
+                      : "max-h-full w-full object-contain"
                 }`}
               />
             ) : (
-              <div className="py-16 text-center text-xs text-[#7A7A85]">
-                Upload a video on the left to preview motion graphics &amp; export.
-              </div>
+              <label className="flex cursor-pointer flex-col items-center justify-center p-10 text-center">
+                <Upload className="mb-3 h-8 w-8 text-[#D97757]" />
+                <p className="text-sm font-medium text-[#F5F5F5]">
+                  Upload your video to start AI editing
+                </p>
+                <p className="mt-1 text-xs text-[#9A9AA0]">
+                  Max {Math.round(maxAllowedSec / 60)} min on{" "}
+                  {usage?.planName || "Free"} plan (.mp4, .mov, .webm)
+                </p>
+                <input
+                  type="file"
+                  accept="video/*"
+                  className="hidden"
+                  onChange={(e) => handleVideoUpload(e.target.files?.[0])}
+                />
+              </label>
             )}
           </div>
 
-          {/* Media elements (1x1 opacity-0 instead of display:none so mobile browsers decode frames) */}
           {videoUrl && (
             <video
               ref={videoRef}
               src={videoUrl}
-              muted={muteOriginal}
+              muted={plan.audioMode === "mute"}
               playsInline
               preload="auto"
               onLoadedMetadata={(e) => {
@@ -1057,7 +1092,7 @@ export function CoworkVideoView({
           {audioUrl && <audio ref={audioRef} src={audioUrl} className="hidden" />}
 
           {errorMsg && (
-            <p className="mt-3 rounded-xl bg-red-500/15 px-3 py-2 text-xs text-red-400">
+            <p className="mt-2 rounded-xl bg-red-500/15 px-3 py-2 text-xs text-red-400">
               {errorMsg}
             </p>
           )}
@@ -1070,7 +1105,11 @@ export function CoworkVideoView({
                 disabled={!videoUrl || exporting}
                 className="flex items-center gap-1.5 rounded-xl border border-[#34343B] bg-[#222228] px-3.5 py-2 text-xs font-medium hover:bg-[#2C2C34] disabled:opacity-40"
               >
-                {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {playing ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
                 {playing ? "Pause" : "Play Preview"}
               </button>
               <button
