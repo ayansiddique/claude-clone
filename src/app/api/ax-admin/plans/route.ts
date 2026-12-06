@@ -45,9 +45,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const body = (await req.json()) as { email?: string; plan?: PlanTier };
+  const body = (await req.json()) as {
+    email?: string;
+    plan?: PlanTier;
+    duration?: "1m" | "1y" | "lifetime";
+    action?: "reset_usage";
+  };
   const email = (body.email || "").trim().toLowerCase();
-  const plan = body.plan;
 
   if (!email || !email.includes("@")) {
     return NextResponse.json(
@@ -55,11 +59,36 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  if (body.action === "reset_usage") {
+    const today = new Date().toISOString().slice(0, 10);
+    const act = await db.collection("user_activity").findOne({ email });
+    const userId = act?.user_id as string | undefined;
+    if (userId) {
+      await Promise.all([
+        db.collection("usage_logs").deleteOne({ user_id: userId, date: today }),
+        db.collection("image_usage_logs").deleteOne({ key: `user:${userId}`, date: today }),
+        db.collection("voice_usage_logs").deleteOne({ key: `user:${userId}`, date: today }),
+        db.collection("cowork_video_logs").deleteOne({ key: `user:${userId}`, date: today }),
+      ]);
+    }
+    return NextResponse.json({ ok: true, email, refilled: true });
+  }
+
+  const plan = body.plan;
   if (plan !== "free" && plan !== "pro" && plan !== "ultra") {
     return NextResponse.json(
       { error: "Plan must be free, pro, or ultra" },
       { status: 400 }
     );
+  }
+
+  const duration = body.duration || "1m";
+  let expiresAt: string | null = null;
+  if (duration === "1m") {
+    expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  } else if (duration === "1y") {
+    expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
   }
 
   if (plan === "free") {
@@ -71,6 +100,8 @@ export async function POST(req: NextRequest) {
         $set: {
           email,
           plan,
+          duration,
+          expires_at: expiresAt,
           updated_at: new Date().toISOString(),
         },
       },
@@ -78,5 +109,5 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return NextResponse.json({ ok: true, email, plan });
+  return NextResponse.json({ ok: true, email, plan, duration, expiresAt });
 }

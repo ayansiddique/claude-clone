@@ -66,16 +66,26 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
   },
 };
 
+const OWNER_ULTRA_EMAILS = new Set(["ayansiddique729@gmail.com"]);
+
 export async function getUserPlanConfig(
   email?: string | null
 ): Promise<PlanConfig> {
   if (!email) return PLAN_CONFIGS.free;
+  const cleanEmail = email.trim().toLowerCase();
+  if (OWNER_ULTRA_EMAILS.has(cleanEmail)) {
+    return PLAN_CONFIGS.ultra;
+  }
   try {
     const db = await getMongoDb();
     if (!db) return PLAN_CONFIGS.free;
     const doc = await db
       .collection("user_plans")
-      .findOne({ email: email.trim().toLowerCase() });
+      .findOne({ email: cleanEmail });
+    if (doc?.expires_at && new Date(String(doc.expires_at)).getTime() < Date.now()) {
+      await db.collection("user_plans").deleteOne({ email: cleanEmail });
+      return PLAN_CONFIGS.free;
+    }
     const tier = doc?.plan as PlanTier | undefined;
     if (tier && PLAN_CONFIGS[tier]) {
       return PLAN_CONFIGS[tier];

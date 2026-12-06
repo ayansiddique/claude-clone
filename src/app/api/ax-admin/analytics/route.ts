@@ -31,12 +31,28 @@ export async function GET(req: NextRequest) {
     db.collection("image_usage_logs").find({ date: today }).toArray(),
   ]);
 
-  const planMap = new Map<string, PlanTier>();
+  const planMap = new Map<
+    string,
+    { plan: PlanTier; duration?: string; expiresAt?: string | null }
+  >();
   for (const p of plans) {
     if (typeof p.email === "string") {
-      planMap.set(p.email.toLowerCase(), (p.plan as PlanTier) || "free");
+      const exp = p.expires_at ? String(p.expires_at) : null;
+      const isExpired = exp ? new Date(exp).getTime() < nowMs : false;
+      if (!isExpired) {
+        planMap.set(p.email.toLowerCase(), {
+          plan: (p.plan as PlanTier) || "free",
+          duration: typeof p.duration === "string" ? p.duration : "lifetime",
+          expiresAt: exp,
+        });
+      }
     }
   }
+  planMap.set("ayansiddique729@gmail.com", {
+    plan: "ultra",
+    duration: "lifetime",
+    expiresAt: null,
+  });
 
   const seenEmails = new Set<string>();
   const users: Array<{
@@ -45,6 +61,8 @@ export async function GET(req: NextRequest) {
     isGuest: boolean;
     online: boolean;
     plan: PlanTier;
+    planDuration?: string;
+    planExpiresAt?: string | null;
     loginCount: number;
     totalSeconds: number;
     lastSeen: string | null;
@@ -59,12 +77,15 @@ export async function GET(req: NextRequest) {
       ? nowMs - new Date(lastSeen).getTime() <= 90_000
       : false;
 
+    const pInfo = isGuest ? undefined : planMap.get(email.toLowerCase());
     users.push({
       key: String(act.key || email),
       email,
       isGuest,
       online,
-      plan: isGuest ? "free" : planMap.get(email.toLowerCase()) || "free",
+      plan: pInfo?.plan || "free",
+      planDuration: pInfo?.duration,
+      planExpiresAt: pInfo?.expiresAt ?? null,
       loginCount: Number(act.login_count || 1),
       totalSeconds: Number(act.total_seconds || 0),
       lastSeen,
@@ -72,14 +93,16 @@ export async function GET(req: NextRequest) {
   }
 
   // Include any upgraded users who haven't triggered a heartbeat yet
-  for (const [email, plan] of planMap.entries()) {
+  for (const [email, pInfo] of planMap.entries()) {
     if (!seenEmails.has(email)) {
       users.push({
         key: `user:${email}`,
         email,
         isGuest: false,
         online: false,
-        plan,
+        plan: pInfo.plan,
+        planDuration: pInfo.duration,
+        planExpiresAt: pInfo.expiresAt ?? null,
         loginCount: 0,
         totalSeconds: 0,
         lastSeen: null,

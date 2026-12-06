@@ -17,12 +17,16 @@ import {
 
 type PlanTier = "free" | "pro" | "ultra";
 
+type PlanDuration = "1m" | "1y" | "lifetime";
+
 type UserActivityRow = {
   key: string;
   email: string;
   isGuest: boolean;
   online: boolean;
   plan: PlanTier;
+  planDuration?: string;
+  planExpiresAt?: string | null;
   loginCount: number;
   totalSeconds: number;
   lastSeen: string | null;
@@ -82,6 +86,7 @@ export default function AdminConsolePage() {
   >("all");
   const [targetEmail, setTargetEmail] = useState("");
   const [targetPlan, setTargetPlan] = useState<PlanTier>("pro");
+  const [targetDuration, setTargetDuration] = useState<PlanDuration>("1m");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -145,23 +150,53 @@ export default function AdminConsolePage() {
     setUsers([]);
   };
 
-  const handleAssignPlan = async (userEmail: string, plan: PlanTier) => {
+  const handleAssignPlan = async (
+    userEmail: string,
+    plan: PlanTier,
+    duration: PlanDuration = targetDuration
+  ) => {
     setSaving(true);
     setStatusMsg(null);
     try {
       const res = await fetch("/api/ax-admin/plans", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: userEmail, plan }),
+        body: JSON.stringify({ email: userEmail, plan, duration }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setStatusMsg(data.error || "Failed to update plan");
         return;
       }
-      setStatusMsg(`Updated ${userEmail} → ${plan.toUpperCase()}`);
+      const durLabel =
+        plan === "free"
+          ? ""
+          : duration === "1m"
+            ? " (1 Month)"
+            : duration === "1y"
+              ? " (1 Year)"
+              : " (Lifetime)";
+      setStatusMsg(`Updated ${userEmail} → ${plan.toUpperCase()}${durLabel}`);
       setTargetEmail("");
       await loadAnalytics();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRefillTokens = async (userEmail: string) => {
+    setSaving(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/ax-admin/plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: userEmail, action: "reset_usage" }),
+      });
+      if (res.ok) {
+        setStatusMsg(`Refilled today's daily tokens/messages for ${userEmail}`);
+        await loadAnalytics();
+      }
     } finally {
       setSaving(false);
     }
@@ -388,6 +423,19 @@ export default function AdminConsolePage() {
               <option value="ultra">Ultra (Unlimited · 10 GB)</option>
               <option value="free">Free (Reset)</option>
             </select>
+            {targetPlan !== "free" && (
+              <select
+                value={targetDuration}
+                onChange={(e) =>
+                  setTargetDuration(e.target.value as PlanDuration)
+                }
+                className="rounded-xl border border-[#343434] bg-[#121212] px-3.5 py-2.5 text-sm text-[#F5F5F5] outline-none"
+              >
+                <option value="1m">1 Month (30 days)</option>
+                <option value="1y">1 Year (365 days)</option>
+                <option value="lifetime">Lifetime</option>
+              </select>
+            )}
             <button
               type="submit"
               disabled={saving}
@@ -490,17 +538,33 @@ export default function AdminConsolePage() {
                         {u.email}
                       </td>
                       <td className="py-3 pr-4">
-                        <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                            u.plan === "ultra"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : u.plan === "pro"
-                                ? "bg-[#D97757]/20 text-[#D97757]"
-                                : "bg-[#303030] text-[#A0A0A0]"
-                          }`}
-                        >
-                          {u.plan}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                              u.plan === "ultra"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : u.plan === "pro"
+                                  ? "bg-[#D97757]/20 text-[#D97757]"
+                                  : "bg-[#303030] text-[#A0A0A0]"
+                            }`}
+                          >
+                            {u.plan}
+                          </span>
+                          {u.plan !== "free" && (
+                            <span className="text-[10px] text-[#A0A0A0]">
+                              {u.planExpiresAt
+                                ? `${Math.max(
+                                    0,
+                                    Math.ceil(
+                                      (new Date(u.planExpiresAt).getTime() -
+                                        Date.now()) /
+                                        (1000 * 60 * 60 * 24)
+                                    )
+                                  )}d left`
+                                : "Lifetime"}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 pr-4 whitespace-nowrap text-[#D4D4D4]">
                         <span className="inline-flex items-center gap-1">
@@ -550,6 +614,14 @@ export default function AdminConsolePage() {
                                 Free
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => handleRefillTokens(u.email)}
+                              title="Refill today's daily tokens/messages"
+                              className="rounded-md bg-[#2A2A2A] px-2 py-1 text-[11px] text-sky-400 hover:bg-[#343434]"
+                            >
+                              Refill
+                            </button>
                           </div>
                         ) : (
                           <span className="text-[11px] text-[#707070]">
