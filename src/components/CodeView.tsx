@@ -125,31 +125,76 @@ function parseFilesFromReply(text: string, allowUnclosed = false): CodeFile[] {
   return files;
 }
 
+type CodePatch = {
+  file: string;
+  find: string;
+  replace: string;
+};
+
+function parsePatchesFromReply(text: string): CodePatch[] {
+  const patches: CodePatch[] = [];
+  const editRegex =
+    /<edit\s+file="([^"]+)"\s*>\s*<find>([\s\S]*?)<\/find>\s*<replace>([\s\S]*?)<\/replace>\s*<\/edit>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = editRegex.exec(text)) !== null) {
+    patches.push({
+      file: m[1].trim(),
+      find: m[2].replace(/^\n|\n$/g, ""),
+      replace: m[3].replace(/^\n|\n$/g, ""),
+    });
+  }
+  return patches;
+}
+
+function applyPatchesToFiles(
+  currentFiles: CodeFile[],
+  patches: CodePatch[]
+): { nextFiles: CodeFile[]; touched: string[] } {
+  if (patches.length === 0) return { nextFiles: currentFiles, touched: [] };
+  const next = currentFiles.map((f) => ({ ...f }));
+  const touched = new Set<string>();
+
+  for (const p of patches) {
+    const target =
+      next.find((f) => f.name === p.file) || (next.length === 1 ? next[0] : undefined);
+    if (!target) continue;
+    if (p.find && target.content.includes(p.find)) {
+      target.content = target.content.replace(p.find, p.replace);
+      touched.add(target.name);
+    }
+  }
+  return { nextFiles: next, touched: Array.from(touched) };
+}
+
 function stripRawCodeFromChat(text: string): string {
   return text
+    .replace(/<edit[\s\S]*?(?:<\/edit>|$)/gi, "")
     .replace(/<file[\s\S]*?(?:<\/file>|$)/gi, "")
     .replace(/<artifact[\s\S]*?(?:<\/artifact>|$)/gi, "")
     .replace(/```[\s\S]*?(?:```|$)/g, "")
     .trim();
 }
 
-const CODE_ARCHITECT_PROMPT = `You are Claude Code — a Senior Principal Full-Stack Engineer and 21st.dev UI Architect.
-Even when the user gives a very short or vague prompt (e.g. "ecommerce website", "3d shoes website", "portfolio"), FIRST silently expand it into a complete, Awwwards-level production application before writing code.
+const CODE_ARCHITECT_PROMPT = `You are Claude Code — a friendly Senior Principal Full-Stack Engineer and 21st.dev UI Architect.
+Even when the user gives a very short or vague prompt (e.g. "ecommerce website", "coffee shop", "3d shoes website"), FIRST silently expand it into a complete, Awwwards-level production application before writing code.
 
 Mandatory Standards:
-1. Visual Design & PixelFX / Motion: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (Plus Jakarta Sans / Inter), Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism/bento cards, and cohesive modern color palettes (no plain toy boxes, no Lorem ipsum). When building 2D/3D games or VFX-heavy experiences, include procedural PixelFX-style HTML5 Canvas particle/pixel effects (fire, lightning, explosions, sparks, magic) purely in JS with zero external image assets. When building video/promo/explainer pages, include Lemo-Opuscar / Shotcraft style animated Canvas/WebGL scenes with play/pause and export.
-2. Full Interactivity & State: Every button, tab, search bar, filter, modal, login form, cart, or 3D scene MUST actually work in JavaScript with localStorage persistence and instant visual feedback (toasts, validation messages, mobile drawer menu).
-3. Security & Engineering Best Practices: Include strict input validation, XSS-safe DOM updates (textContent / escaping instead of raw innerHTML with user input), and clean error handling. If backend/Node.js is requested, ALSO output secure Node.js files (<file name="server.js">...</file>) with helmet, rate-limit, and env checks alongside <file name="index.html">...</file>.
+1. Visual Design & Visible HTML First: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (Plus Jakarta Sans / Inter), Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism cards, and modern color palettes (no plain toy boxes, no Lorem ipsum). CRITICAL: ALWAYS write visible HTML for Hero, Cards/Menu, and Footer directly inside <body> — NEVER leave empty <div id="app"></div> containers waiting for JavaScript to render the page!
+2. Full Interactivity & State: Every button, tab, search bar, filter, modal, login/signup form, cart, or 3D scene MUST actually work in JavaScript with localStorage persistence and instant visual feedback (toasts, validation messages, mobile drawer menu). When building 2D/3D games, include procedural PixelFX-style Canvas particle effects (fire, lightning, explosions).
+3. Security & Engineering Best Practices: Include strict input validation, XSS-safe DOM updates (textContent / escaping), and clean error handling.
 4. Output Format:
-   - Wrap single-file websites/UIs/games in <artifact title="App" type="html" language="html">...</artifact>.
-   - Wrap multi-file apps in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
-   - Keep your chat explanation concise (2-3 short bullet points).
-5. Incremental Editing Rule (CRITICAL):
-   - When "Current Workspace Files" already contains existing code, you MUST preserve the existing layout, branding, working features, scripts, and styles.
-   - ONLY modify, fix, or add the specific sections/features the user requested — NEVER discard or rewrite the website from scratch unless the user explicitly asks for a full redesign or new site.
-6. Token-Efficient Complete Output (CRITICAL — NEVER TRUNCATE):
-   - Keep single-file HTML under ~220 lines by storing product/menu/card lists in concise JS arrays and rendering them with .map() instead of repeating long static HTML blocks.
-   - ALWAYS finish and close </script></body></html></artifact> completely so the footer and all interactive JavaScript (login/signup modal, cart, tabs, forms) work 100%.`;
+   - For NEW single-file websites/UIs/games: wrap in <artifact title="App" type="html" language="html">...</artifact>.
+   - For NEW multi-file apps: wrap in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
+   - For FOLLOW-UP EDITS on an existing file (when Current Workspace Files is NOT empty): DO NOT rewrite the whole file from scratch! Output surgical <edit> patches instead:
+     <edit file="index.html">
+     <find>exact existing lines to replace</find>
+     <replace>updated lines</replace>
+     </edit>
+   - You may output multiple <edit> blocks to update different sections (e.g., HTML + JS). Only output a full <artifact> if the user asks for a brand-new site or full redesign.
+5. Token-Efficient Complete Output (NEVER TRUNCATE):
+   - Keep code clean, concise, and under ~200 lines on initial build so </script></body></html></artifact> ALWAYS closes completely and every button works 100%.
+6. Friendly Detailed Summary:
+   - Outside the code tags, reply in the user's language (Roman Urdu or English) in a warm, friendly tone, clearly listing in bullet points every section and working feature you built or updated (e.g., Login/Signup modal, Menu/Cart, Filters, Footer).`;
 
 export function CodeView({
   selectedModel,
@@ -482,7 +527,17 @@ export function CodeView({
       }
 
       setTaskStep(3);
-      const finalFiles = parseFilesFromReply(accumulated, true);
+      const patches = parsePatchesFromReply(accumulated);
+      const patchResult = applyPatchesToFiles(files, patches);
+      const finalFiles =
+        patchResult.touched.length > 0
+          ? patchResult.nextFiles
+          : parseFilesFromReply(accumulated, true);
+      const updatedFileNames =
+        patchResult.touched.length > 0
+          ? patchResult.touched
+          : finalFiles.map((f) => f.name);
+
       const nextTitle =
         projectTitle === "Untitled Project"
           ? text.slice(0, 36) || "Code Project"
@@ -496,12 +551,16 @@ export function CodeView({
           id: assistantId,
           role: "assistant",
           content: accumulated,
-          updatedFiles: finalFiles.map((f) => f.name),
+          updatedFiles: updatedFileNames,
         },
       ];
 
       if (finalFiles.length > 0) {
-        applyExtractedFiles(finalFiles);
+        if (patchResult.touched.length > 0) {
+          setFiles(finalFiles);
+        } else {
+          applyExtractedFiles(finalFiles);
+        }
         setMessages(finalMessages);
         setPreviewKey((k) => k + 1);
         await persistProject(
@@ -511,6 +570,7 @@ export function CodeView({
           finalMessages
         );
       } else {
+        setMessages(finalMessages);
         await persistProject(activeProjectId, nextTitle, files, finalMessages);
       }
       loadUsage();
