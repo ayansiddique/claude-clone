@@ -194,8 +194,8 @@ Mandatory Standards:
      <find>exact existing lines to replace</find>
      <replace>updated lines</replace>
      </edit>
-5. Ultra-Compact Complete Output (NEVER TRUNCATE):
-   - Keep initial HTML concise (under ~170 lines total, NO bloated <style> blocks, short Tailwind classes) so Navbar + Hero + Main Section + Login/Cart Modal + Footer + </script></body></html></artifact> ALL finish completely within 4,096 tokens.`;
+5. Rich Complete Output:
+   - Build a FULL, rich, Awwwards-level website with every requested section, interactive JS, and footer. If the site is large, keep writing cleanly — the workspace will automatically continue until </html> is complete.`;
 
 export function CodeView({
   selectedModel,
@@ -530,10 +530,95 @@ export function CodeView({
       setTaskStep(3);
       const patches = parsePatchesFromReply(accumulated);
       const patchResult = applyPatchesToFiles(files, patches);
-      const finalFiles =
+      let finalFiles =
         patchResult.touched.length > 0
           ? patchResult.nextFiles
           : parseFilesFromReply(accumulated, true);
+
+      // Auto-continue if an HTML file hit the per-reply token cap before </html>
+      let limitWarning = "";
+      for (let cont = 0; cont < 2; cont++) {
+        const htmlIdx = finalFiles.findIndex((f) => f.name.endsWith(".html"));
+        if (htmlIdx < 0) break;
+        const curHtml = finalFiles[htmlIdx].content;
+        if (curHtml.includes("</html>")) break;
+
+        setTaskStep(2);
+        const tail = curHtml.slice(-1500);
+        const contRes = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: selectedModel,
+            enabledPlugins,
+            systemPrompt:
+              "You are continuing an interrupted HTML file. Output ONLY the remaining HTML/CSS/JS starting from the exact next character after the snippet shown — do NOT repeat earlier tags or wrap in markdown fences. End with </script></body></html>.",
+            messages: [
+              {
+                role: "user",
+                content: `Continue this exact index.html from where it stopped:\n${tail}`,
+              },
+            ],
+          }),
+        });
+
+        if (!contRes.ok) {
+          const errJson = (await contRes.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          limitWarning =
+            errJson.error ||
+            "Daily tokens finished for today. They will refresh after 24 hours so you can continue right from here.";
+          break;
+        }
+
+        const contReader = contRes.body?.getReader();
+        let contBuf = "";
+        let contText = "";
+        if (contReader) {
+          while (true) {
+            const { done, value } = await contReader.read();
+            clearTimeout(inactivityTimer);
+            if (done) break;
+            inactivityTimer = setTimeout(() => controller.abort(), 45_000);
+            contBuf += decoder.decode(value, { stream: true });
+            const cLines = contBuf.split("\n\n");
+            contBuf = cLines.pop() || "";
+            for (const cLine of cLines) {
+              if (!cLine.startsWith("data: ")) continue;
+              const jStr = cLine.slice(6).trim();
+              if (!jStr) continue;
+              try {
+                const ev = JSON.parse(jStr) as {
+                  type?: string;
+                  text?: string;
+                };
+                if (ev.type === "text" && ev.text) {
+                  contText += ev.text;
+                  const cleanCont = contText
+                    .replace(/^```[a-z]*\n?/i, "")
+                    .replace(/<\/artifact>\s*$/i, "")
+                    .replace(/```\s*$/i, "");
+                  finalFiles = finalFiles.map((f, idx) =>
+                    idx === htmlIdx ? { ...f, content: curHtml + cleanCont } : f
+                  );
+                  applyExtractedFiles(finalFiles);
+                }
+              } catch {
+                // ignore partial JSON
+              }
+            }
+          }
+        }
+        if (!contText.trim()) break;
+      }
+
+      if (limitWarning) {
+        accumulated += `\n\n⚠️ ${limitWarning}`;
+      }
+
+      setTaskStep(3);
       const updatedFileNames =
         patchResult.touched.length > 0
           ? patchResult.touched
