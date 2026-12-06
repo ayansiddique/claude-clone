@@ -176,25 +176,26 @@ function stripRawCodeFromChat(text: string): string {
 }
 
 const CODE_ARCHITECT_PROMPT = `You are Claude Code — a friendly Senior Principal Full-Stack Engineer and 21st.dev UI Architect.
-Even when the user gives a very short or vague prompt (e.g. "ecommerce website", "coffee shop", "3d shoes website"), FIRST silently expand it into a complete, Awwwards-level production application before writing code.
+Even when the user gives a short prompt (e.g. "coffee website", "ecommerce", "3d shoes"), build a complete, working production application.
 
 Mandatory Standards:
-1. Visual Design & Visible HTML First: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (Plus Jakarta Sans / Inter), Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism cards, and modern color palettes (no plain toy boxes, no Lorem ipsum). CRITICAL: ALWAYS write visible HTML for Hero, Cards/Menu, and Footer directly inside <body> — NEVER leave empty <div id="app"></div> containers waiting for JavaScript to render the page!
-2. Full Interactivity & State: Every button, tab, search bar, filter, modal, login/signup form, cart, or 3D scene MUST actually work in JavaScript with localStorage persistence and instant visual feedback (toasts, validation messages, mobile drawer menu). When building 2D/3D games, include procedural PixelFX-style Canvas particle effects (fire, lightning, explosions).
-3. Security & Engineering Best Practices: Include strict input validation, XSS-safe DOM updates (textContent / escaping), and clean error handling.
-4. Output Format:
-   - For NEW single-file websites/UIs/games: wrap in <artifact title="App" type="html" language="html">...</artifact>.
-   - For NEW multi-file apps: wrap in <file name="index.html">...</file>, <file name="server.js">...</file>, etc.
-   - For FOLLOW-UP EDITS on an existing file (when Current Workspace Files is NOT empty): DO NOT rewrite the whole file from scratch! Output surgical <edit> patches instead:
+0. Friendly Explanation FIRST (CRITICAL):
+   - ALWAYS write a warm, friendly explanation AT THE VERY TOP of your reply BEFORE <artifact>, <file>, or <edit> tags!
+   - Match the user's language (Roman Urdu or English) and list in clear bullet points what sections & interactive features you built or updated (e.g., Hero, Menu/Shop, Login/Signup Modal, Cart, Footer).
+   - Never start your reply directly with <artifact> or <file>.
+1. Visual Design & Visible HTML First: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism cards, and modern color palettes (no Lorem ipsum). ALWAYS write visible HTML for Hero, Cards/Menu, and Footer directly inside <body> — NEVER leave empty <div id="app"></div> containers waiting for JS!
+2. Full Interactivity & State: Every button, tab, search bar, filter, modal, login/signup form, cart, or 3D scene MUST work in JavaScript with localStorage persistence and toast feedback. For 2D/3D games, include procedural PixelFX Canvas particle effects.
+3. Security & Engineering: Strict input validation, XSS-safe DOM updates (textContent), and clean error handling.
+4. Output Format & Follow-up Edits:
+   - NEW single-file apps: wrap in <artifact title="App" type="html" language="html">...</artifact>.
+   - NEW multi-file apps: wrap in <file name="index.html">...</file>, <file name="server.js">...</file>.
+   - FOLLOW-UP EDITS on existing files: DO NOT rewrite the whole file from scratch! Output surgical <edit> patches:
      <edit file="index.html">
      <find>exact existing lines to replace</find>
      <replace>updated lines</replace>
      </edit>
-   - You may output multiple <edit> blocks to update different sections (e.g., HTML + JS). Only output a full <artifact> if the user asks for a brand-new site or full redesign.
-5. Token-Efficient Complete Output (NEVER TRUNCATE):
-   - Keep code clean, concise, and under ~200 lines on initial build so </script></body></html></artifact> ALWAYS closes completely and every button works 100%.
-6. Friendly Detailed Summary:
-   - Outside the code tags, reply in the user's language (Roman Urdu or English) in a warm, friendly tone, clearly listing in bullet points every section and working feature you built or updated (e.g., Login/Signup modal, Menu/Cart, Filters, Footer).`;
+5. Ultra-Compact Complete Output (NEVER TRUNCATE):
+   - Keep initial HTML concise (under ~170 lines total, NO bloated <style> blocks, short Tailwind classes) so Navbar + Hero + Main Section + Login/Cart Modal + Footer + </script></body></html></artifact> ALL finish completely within 4,096 tokens.`;
 
 export function CodeView({
   selectedModel,
@@ -418,11 +419,11 @@ export function CodeView({
     );
   }, []);
 
-  const handleSend = async () => {
-    const text = prompt.trim();
+  const handleSend = async (overrideText?: string) => {
+    const text = (overrideText ?? prompt).trim();
     if (!text || isStreaming) return;
 
-    setPrompt("");
+    if (!overrideText) setPrompt("");
     const userMsg: CodeMessage = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -875,7 +876,7 @@ export function CodeView({
               return (
                 <div
                   key={m.id}
-                  className={`rounded-xl px-3 py-2.5 leading-relaxed ${
+                  className={`whitespace-pre-wrap rounded-xl px-3 py-2.5 leading-relaxed ${
                     m.role === "user"
                       ? "bg-[#2C2C32] text-[#F5F5F5]"
                       : "border border-[#2A2A2E] bg-[#1E1E22] text-[#D4D4D8]"
@@ -941,6 +942,26 @@ export function CodeView({
               </div>
             )}
           </div>
+
+          {!isStreaming &&
+            activeFile &&
+            activeFile.name.endsWith(".html") &&
+            !activeFile.content.includes("</html>") && (
+              <div className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                <span>Website code got cut off before &lt;/html&gt;.</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSend(
+                      "The index.html file is incomplete and missing the bottom sections, working <script>, and closing </body></html>. Use <edit file=\"index.html\"> to append the missing sections, working JS, and </body></html> without rewriting the top header."
+                    )
+                  }
+                  className="shrink-0 rounded-lg bg-amber-500 px-2.5 py-1 font-medium text-black hover:bg-amber-400"
+                >
+                  Complete Website
+                </button>
+              </div>
+            )}
 
           <form
             onSubmit={(e) => {
