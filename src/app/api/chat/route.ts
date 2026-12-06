@@ -698,7 +698,7 @@ export async function POST(req: NextRequest) {
       if (existing && (existing.count as number) >= plan.messagesPerDay) {
         return new Response(
           JSON.stringify({
-            error: `Daily ${plan.name} limit reached (${plan.messagesPerDay} messages/day). Upgrade to Pro/Ultra or try again tomorrow.`,
+            error: `Your daily ${plan.name} tokens (${plan.messagesPerDay} messages/day) are finished for today. They will refresh automatically after 24 hours so you can continue right from where you left off — or upgrade to Pro/Ultra to continue now.`,
           }),
           { status: 429, headers: { "Content-Type": "application/json" } }
         );
