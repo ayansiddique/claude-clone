@@ -2017,14 +2017,14 @@ export default function Home() {
                       )}
 
                       {!incognito && (
-                      <div className="flex rounded-lg bg-[#202020] p-0.5 text-xs">
+                      <div className="flex shrink-0 rounded-lg bg-[#202020] p-0.5 text-[11px] sm:text-xs">
                         <button
                           type="button"
                           onClick={() => {
                             setChatMode("chat");
                             setActiveView("chat");
                           }}
-                          className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          className={`rounded-md px-2 py-1 font-medium transition sm:px-2.5 ${
                             chatMode === "chat" && activeView === "chat"
                               ? "bg-[#3B3B3B] text-[#F5F5F5]"
                               : "text-[#A0A0A0] hover:text-[#F5F5F5]"
@@ -2038,7 +2038,7 @@ export default function Home() {
                             setChatMode("cowork");
                             setActiveView("cowork");
                           }}
-                          className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          className={`rounded-md px-2 py-1 font-medium transition sm:px-2.5 ${
                             chatMode === "cowork"
                               ? "bg-[#D97757] text-white"
                               : "text-[#A0A0A0] hover:text-[#F5F5F5]"
@@ -2060,12 +2060,12 @@ export default function Home() {
                           setChatFilterOpen(false);
                           setUserMenuOpen(false);
                         }}
-                        className="flex items-center gap-1 rounded-full bg-[#383838] px-3 py-1.5 text-xs text-[#F5F5F5] outline-none hover:bg-[#454545] md:rounded-lg md:bg-transparent md:px-2 md:py-1"
+                        className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#383838] px-2.5 py-1.5 text-[11px] text-[#F5F5F5] outline-none hover:bg-[#454545] sm:text-xs md:rounded-lg md:bg-transparent md:px-2 md:py-1"
                       >
                         <span className="font-medium">
                           {currentModelObj.label.replace("Claude ", "")}
                         </span>
-                        <span className="text-[#A0A0A0]">{effort}</span>
+                        <span className="hidden text-[#A0A0A0] sm:inline">{effort}</span>
                       </button>
 
                       {modelMenuOpen && (
