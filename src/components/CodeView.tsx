@@ -146,7 +146,10 @@ Mandatory Standards:
    - Keep your chat explanation concise (2-3 short bullet points).
 5. Incremental Editing Rule (CRITICAL):
    - When "Current Workspace Files" already contains existing code, you MUST preserve the existing layout, branding, working features, scripts, and styles.
-   - ONLY modify, fix, or add the specific sections/features the user requested — NEVER discard or rewrite the website from scratch unless the user explicitly asks for a full redesign or new site.`;
+   - ONLY modify, fix, or add the specific sections/features the user requested — NEVER discard or rewrite the website from scratch unless the user explicitly asks for a full redesign or new site.
+6. Token-Efficient Complete Output (CRITICAL — NEVER TRUNCATE):
+   - Keep single-file HTML under ~220 lines by storing product/menu/card lists in concise JS arrays and rendering them with .map() instead of repeating long static HTML blocks.
+   - ALWAYS finish and close </script></body></html></artifact> completely so the footer and all interactive JavaScript (login/signup modal, cart, tabs, forms) work 100%.`;
 
 export function CodeView({
   selectedModel,
@@ -263,6 +266,53 @@ export function CodeView({
       })
       .catch(() => {});
   }, []);
+
+  const handleDeleteProject = useCallback(async () => {
+    if (!projects.some((p) => p.id === activeProjectId)) {
+      setFiles([]);
+      setMessages([]);
+      setActiveFileName("");
+      setProjectTitle("Untitled Project");
+      return;
+    }
+    if (!window.confirm(`Delete project "${projectTitle}"?`)) return;
+
+    const remaining = projects.filter((p) => p.id !== activeProjectId);
+    setProjects(remaining);
+    try {
+      localStorage.setItem(
+        "claude_code_projects",
+        JSON.stringify(remaining.slice(0, 10))
+      );
+    } catch {
+      // Ignore
+    }
+
+    if (remaining.length > 0) {
+      const next = remaining[0];
+      setActiveProjectId(next.id);
+      setProjectTitle(next.title);
+      setFiles(next.files || []);
+      setMessages(next.messages || []);
+      setActiveFileName(next.files?.[0]?.name || "");
+      setPreviewKey((k) => k + 1);
+    } else {
+      setActiveProjectId(`proj-${Date.now()}`);
+      setProjectTitle("Untitled Project");
+      setFiles([]);
+      setMessages([]);
+      setActiveFileName("");
+    }
+
+    try {
+      await fetch(`/api/code-projects?id=${encodeURIComponent(activeProjectId)}`, {
+        method: "DELETE",
+      });
+      loadUsage();
+    } catch {
+      // Ignore
+    }
+  }, [activeProjectId, loadUsage, projectTitle, projects]);
 
   useEffect(() => {
     loadUsage();
@@ -592,6 +642,14 @@ export function CodeView({
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
+            <button
+              type="button"
+              onClick={handleDeleteProject}
+              title="Delete current project"
+              className="rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#A0A0A0] hover:bg-[#2C2C32] hover:text-red-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           {/* Mobile Pane Switcher */}
@@ -712,6 +770,14 @@ export function CodeView({
             className="rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#F5F5F5] hover:bg-[#2C2C32]"
           >
             <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteProject}
+            title="Delete current project"
+            className="rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#A0A0A0] hover:bg-[#2C2C32] hover:text-red-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
@@ -912,6 +978,14 @@ export function CodeView({
               className="ml-2 shrink-0 rounded-md p-1 text-[#A0A0A0] hover:bg-[#2C2C32] hover:text-[#F5F5F5]"
             >
               <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteProject}
+              title="Delete current project"
+              className="rounded-lg border border-[#2E2E34] bg-[#222226] p-1.5 text-xs text-[#A0A0A0] hover:bg-[#2C2C32] hover:text-red-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
 

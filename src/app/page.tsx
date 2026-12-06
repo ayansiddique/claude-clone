@@ -60,6 +60,7 @@ import {
   Search,
   Send,
   Settings,
+  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -390,9 +391,19 @@ export default function Home() {
     }
   };
 
+  const navigateView = (view: ActiveView) => {
+    setActiveView(view);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
+  };
+
   const handleSelectConversation = async (conv: Conversation) => {
     if (isStreaming) abortRef.current?.abort();
     setActiveView("chat");
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
     setActiveConversationId(conv.id);
     setSelectedModel(conv.model || CLAUDE_MODELS[0].id);
     setSystemPrompt(conv.system_prompt || "");
@@ -1047,7 +1058,12 @@ export default function Home() {
 
           <nav className="space-y-0.5 px-2 pb-3 text-[13px] text-[#F5F5F5]">
             <button
-              onClick={() => setSearchModalOpen(true)}
+              onClick={() => {
+                setSearchModalOpen(true);
+                if (typeof window !== "undefined" && window.innerWidth < 768) {
+                  setSidebarOpen(false);
+                }
+              }}
               className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none transition hover:bg-[#454545] hover:text-[#F5F5F5]"
             >
               <Search className="h-4 w-4 text-[#D4D4D4]" strokeWidth={1.8} />
@@ -1055,7 +1071,7 @@ export default function Home() {
             </button>
 
             <button
-              onClick={() => setActiveView("projects")}
+              onClick={() => navigateView("projects")}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none transition ${
                 activeView === "projects"
                   ? "bg-[#3B3B3B] text-[#F5F5F5]"
@@ -1067,7 +1083,7 @@ export default function Home() {
             </button>
 
             <button
-              onClick={() => setActiveView("artifacts")}
+              onClick={() => navigateView("artifacts")}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none transition ${
                 activeView === "artifacts"
                   ? "bg-[#3B3B3B] text-[#F5F5F5]"
@@ -1079,7 +1095,7 @@ export default function Home() {
             </button>
 
             <button
-              onClick={() => setActiveView("code")}
+              onClick={() => navigateView("code")}
               className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 outline-none transition ${
                 activeView === "code"
                   ? "bg-[#3B3B3B] text-[#F5F5F5]"
@@ -1096,7 +1112,21 @@ export default function Home() {
             </button>
 
             <button
-              onClick={() => setActiveView("plugins")}
+              onClick={() => navigateView("cowork")}
+              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 outline-none transition ${
+                activeView === "cowork"
+                  ? "bg-[#3B3B3B] text-[#F5F5F5]"
+                  : "hover:bg-[#454545] hover:text-[#F5F5F5]"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Sparkles className="h-4 w-4 text-[#D97757]" strokeWidth={1.8} />
+                Cowork Video
+              </span>
+            </button>
+
+            <button
+              onClick={() => navigateView("plugins")}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none transition ${
                 activeView === "plugins"
                   ? "bg-[#3B3B3B] text-[#F5F5F5]"
@@ -1267,14 +1297,15 @@ export default function Home() {
                     </span>
                     <button
                       onClick={(e) => handleDeleteConversation(e, c.id)}
-                      className="hidden rounded p-1 text-[#A0A0A0] hover:text-red-400 group-hover:block"
+                      title="Delete chat"
+                      className="block rounded p-1 text-[#A0A0A0] hover:text-red-400 md:hidden md:group-hover:block"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
                 <button
-                  onClick={() => setActiveView("chats")}
+                  onClick={() => navigateView("chats")}
                   className="w-full rounded-lg px-2.5 py-1.5 text-left text-xs text-[#A0A0A0] hover:bg-[#454545] hover:text-[#F5F5F5]"
                 >
                   View all
