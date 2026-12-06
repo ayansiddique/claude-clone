@@ -343,6 +343,9 @@ export function CoworkVideoView({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const videoAudioSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const customAudioSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   const loadUsage = useCallback(() => {
     fetch("/api/usage", { cache: "no-store" })
@@ -601,26 +604,46 @@ export function CoworkVideoView({
 
       const stream = canvas.captureStream(30);
 
-      // Attach replacement audio or original audio if not muted
+      // Attach replacement audio, OR original video audio when muteOriginal is false
       if (audioUrl && audioRef.current) {
         try {
           const audioEl = audioRef.current;
           audioEl.currentTime = 0;
-          const actx = new AudioContext();
-          const src = actx.createMediaElementSource(audioEl);
+          const actx = audioCtxRef.current || new AudioContext();
+          audioCtxRef.current = actx;
+          if (!customAudioSrcRef.current) {
+            customAudioSrcRef.current = actx.createMediaElementSource(audioEl);
+          }
           const dest = actx.createMediaStreamDestination();
-          src.connect(dest);
-          src.connect(actx.destination);
+          customAudioSrcRef.current.connect(dest);
+          customAudioSrcRef.current.connect(actx.destination);
           dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
           audioEl.play().catch(() => {});
         } catch {
           // Proceed video-only if audio capture fails
         }
+      } else if (!muteOriginal) {
+        try {
+          const actx = audioCtxRef.current || new AudioContext();
+          audioCtxRef.current = actx;
+          if (!videoAudioSrcRef.current) {
+            videoAudioSrcRef.current = actx.createMediaElementSource(video);
+          }
+          const dest = actx.createMediaStreamDestination();
+          videoAudioSrcRef.current.connect(dest);
+          videoAudioSrcRef.current.connect(actx.destination);
+          dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+        } catch {
+          // Proceed video-only if audio capture fails
+        }
       }
 
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-        ? "video/webm;codecs=vp9"
-        : "video/webm";
+      const mimeType = MediaRecorder.isTypeSupported("video/mp4")
+        ? "video/mp4"
+        : MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+          ? "video/webm;codecs=vp9"
+          : "video/webm";
+      const fileExt = mimeType.includes("mp4") ? "mp4" : "webm";
       const recorder = new MediaRecorder(stream, {
         mimeType,
         videoBitsPerSecond: 4_500_000,
@@ -671,7 +694,7 @@ export function CoworkVideoView({
       const dlUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = dlUrl;
-      a.download = `cowork-edited-${videoName.replace(/\.[^.]+$/, "") || "video"}.webm`;
+      a.download = `cowork-edited-${videoName.replace(/\.[^.]+$/, "") || "video"}.${fileExt}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
     } catch (err) {
