@@ -392,8 +392,7 @@ function buildAnthropicContent(
 }
 
 function mapClaudeModelToGemini(claudeModel: string): string {
-  if (claudeModel.includes("opus")) return "gemini-2.5-pro";
-  if (claudeModel.includes("haiku")) return "gemini-3.5-flash-lite";
+  if (claudeModel.includes("haiku")) return "gemini-2.5-flash";
   return "gemini-2.5-flash";
 }
 
@@ -483,13 +482,9 @@ async function handleGeminiStream(params: {
   let collectedSources: WebSource[] = [];
 
   const fallbackModels = Array.from(
-    new Set([
-      geminiModel,
-      "gemini-3.5-flash-lite",
-      "gemini-2.5-flash",
-      "gemini-2.5-pro",
-    ])
+    new Set([geminiModel, "gemini-2.5-flash"])
   );
+  const useThinkingBudget = fullSystemPrompt.includes("<thinking>") ? 1024 : 0;
 
   for (let step = 0; step < 3; step++) {
     let res: Response | null = null;
@@ -505,7 +500,10 @@ async function handleGeminiStream(params: {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: fullSystemPrompt }] },
             contents,
-            generationConfig: { maxOutputTokens: maxTokens },
+            generationConfig: {
+              maxOutputTokens: maxTokens,
+              thinkingConfig: { thinkingBudget: useThinkingBudget },
+            },
             ...(tools ? { tools } : {}),
           }),
         });
@@ -920,6 +918,38 @@ export async function POST(req: NextRequest) {
               { role: "assistant", content: finalMessage.content },
               { role: "user", content: toolResults },
             ];
+          }
+        } else if (
+          groqKeys.length > 0 &&
+          !messages.some((m) => (m.attachments?.length || 0) > 0) &&
+          !messages.some((m) => extractYouTubeUrls(m.content || "").length > 0) &&
+          !extendedThinking &&
+          systemPrompt &&
+          (systemPrompt.includes("Claude Code") ||
+            systemPrompt.includes("Motion Graphics"))
+        ) {
+          try {
+            await handleGroqStream({
+              apiKeys: groqKeys,
+              fullSystemPrompt,
+              messages,
+              maxTokens: maxOutputTokens,
+              send,
+            });
+          } catch {
+            if (geminiKeys.length > 0) {
+              await handleGeminiStream({
+                apiKeys: geminiKeys,
+                model,
+                fullSystemPrompt,
+                messages,
+                webSearch,
+                maxTokens: maxOutputTokens,
+                send,
+              });
+            } else {
+              throw new Error("AI service is temporarily busy.");
+            }
           }
         } else if (geminiKeys.length > 0) {
           try {
