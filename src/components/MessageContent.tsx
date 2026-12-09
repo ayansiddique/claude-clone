@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { ArtifactItem } from "@/lib/types";
 import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Mic, Sparkles } from "lucide-react";
 import { VideoStudioCard } from "./VideoStudioCard";
+import { SubscriptionStoreCard } from "./SubscriptionStoreCard";
 
 type Props = {
   content: string;
@@ -20,6 +21,7 @@ type Segment =
   | { kind: "video_download"; url: string }
   | { kind: "voice_studio"; text: string }
   | { kind: "video_studio"; rawJson: string }
+  | { kind: "subscription_store"; category: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -50,7 +52,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -90,13 +92,18 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "video_studio",
         rawJson: match[6].trim(),
       });
+    } else if (match[0].toLowerCase().startsWith("<subscription_store")) {
+      segments.push({
+        kind: "subscription_store",
+        category: (match[7] || "all").trim().toLowerCase(),
+      });
     } else {
-      const title = match[7] || "Interactive Artifact";
-      const rawType = (match[8] || "html").toLowerCase();
+      const title = match[8] || "Interactive Artifact";
+      const rawType = (match[9] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[9] || type;
-      const body = match[10].trim();
+      const language = match[10] || type;
+      const body = match[11].trim();
 
       segments.push({
         kind: "artifact",
@@ -766,6 +773,9 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "video_studio") {
           return <VideoStudioCard key={i} rawJson={seg.rawJson} />;
+        }
+        if (seg.kind === "subscription_store") {
+          return <SubscriptionStoreCard key={i} initialCategory={seg.category} />;
         }
         if (seg.kind === "artifact") {
           return (

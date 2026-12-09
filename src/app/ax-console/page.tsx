@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminShopPanel } from "@/components/AdminShopPanel";
 import {
   Activity,
   Clock,
@@ -636,6 +637,9 @@ export default function AdminConsolePage() {
             </div>
           )}
         </div>
+
+        {/* Subscription Shop, Prices & Sales Sheet */}
+        <AdminShopPanel />
       </main>
     </div>
   );

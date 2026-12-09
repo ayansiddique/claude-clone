@@ -1,0 +1,224 @@
+export type ShopCategory = "ai" | "streaming" | "vpn" | "creative";
+
+export type ShopVariant = {
+  label: string;
+  price: number;
+};
+
+export type ShopProduct = {
+  id: string;
+  name: string;
+  category: ShopCategory;
+  badge?: string;
+  description: string;
+  warranty: string;
+  inStock: boolean;
+  variants: ShopVariant[];
+};
+
+export type ShopSettings = {
+  shopName: string;
+  whatsappNumber: string;
+  currency: string;
+  paymentDetails: string;
+  products: ShopProduct[];
+};
+
+export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
+  shopName: "Advertyx Digital Store",
+  whatsappNumber: "",
+  currency: "Rs.",
+  paymentDetails: "JazzCash / EasyPaisa / Bank Transfer (details shared on order)",
+  products: [
+    // AI Tools
+    {
+      id: "chatgpt",
+      name: "ChatGPT Plus",
+      category: "ai",
+      badge: "Popular",
+      description: "GPT-4o, DALL-E, voice & file analysis access.",
+      warranty: "Full month replacement warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month Shared", price: 1500 },
+        { label: "1 Month Private", price: 4800 },
+      ],
+    },
+    {
+      id: "claude-ai",
+      name: "Claude AI",
+      category: "ai",
+      badge: "Best for Code",
+      description: "Claude Pro / Ultra workspace with Claude Code & Artifacts.",
+      warranty: "Full duration support",
+      inStock: true,
+      variants: [
+        { label: "Pro (1 Month)", price: 1800 },
+        { label: "Ultra (1 Month)", price: 3500 },
+        { label: "Pro (1 Year)", price: 15000 },
+      ],
+    },
+    {
+      id: "gemini",
+      name: "Gemini Advanced",
+      category: "ai",
+      description: "Google Gemini Pro + 2TB Google One storage.",
+      warranty: "Full duration warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month", price: 1200 },
+        { label: "1 Year", price: 9500 },
+      ],
+    },
+    {
+      id: "grok-ai",
+      name: "Grok AI",
+      category: "ai",
+      description: "xAI Grok Premium real-time X intelligence & image gen.",
+      warranty: "Full month warranty",
+      inStock: true,
+      variants: [{ label: "1 Month", price: 2200 }],
+    },
+    {
+      id: "muse-tokens",
+      name: "Muse Tokens",
+      category: "ai",
+      description: "High-limit Muse AI generation tokens pack.",
+      warranty: "Instant delivery",
+      inStock: true,
+      variants: [{ label: "Standard Pack", price: 1500 }],
+    },
+    {
+      id: "muse-accounts",
+      name: "Muse Accounts",
+      category: "ai",
+      description: "Ready-to-use verified Muse AI account.",
+      warranty: "Login guarantee",
+      inStock: true,
+      variants: [{ label: "1 Account", price: 2000 }],
+    },
+    {
+      id: "muse-1b",
+      name: "Muse 1B Account",
+      category: "ai",
+      badge: "High Quota",
+      description: "Muse 1B high-capacity account for heavy creators.",
+      warranty: "Full replacement warranty",
+      inStock: true,
+      variants: [{ label: "1B Account", price: 3200 }],
+    },
+
+    // Streaming
+    {
+      id: "prime-video",
+      name: "Prime Video",
+      category: "streaming",
+      badge: "1M - 6M",
+      description: "Amazon Prime Video 4K UHD streaming on TV, Mobile & PC.",
+      warranty: "Full duration replacement warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month", price: 350 },
+        { label: "2 Months", price: 650 },
+        { label: "3 Months", price: 950 },
+        { label: "4 Months", price: 1200 },
+        { label: "5 Months", price: 1450 },
+        { label: "6 Months", price: 1700 },
+      ],
+    },
+    {
+      id: "spotify-3m",
+      name: "Spotify Premium",
+      category: "streaming",
+      badge: "3 Months",
+      description: "Ad-free music, offline downloads & high-quality audio.",
+      warranty: "3 Months full warranty",
+      inStock: true,
+      variants: [{ label: "3 Months", price: 900 }],
+    },
+    {
+      id: "netflix",
+      name: "Netflix 4K",
+      category: "streaming",
+      badge: "4K UHD",
+      description: "Ultra HD Netflix private profile or full account.",
+      warranty: "Full month warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month (1 Screen)", price: 650 },
+        { label: "1 Month (Full Account)", price: 2400 },
+      ],
+    },
+
+    // VPNs
+    {
+      id: "nord-vpn",
+      name: "NordVPN",
+      category: "vpn",
+      badge: "Fast",
+      description: "60+ countries high-speed encrypted VPN.",
+      warranty: "Full duration warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month", price: 500 },
+        { label: "1 Year", price: 2800 },
+      ],
+    },
+    {
+      id: "proton-vpn",
+      name: "ProtonVPN Plus",
+      category: "vpn",
+      description: "Swiss privacy VPN with Secure Core servers.",
+      warranty: "Full duration warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month", price: 600 },
+        { label: "1 Year", price: 3200 },
+      ],
+    },
+    {
+      id: "surfshark-vpn",
+      name: "Surfshark VPN",
+      category: "vpn",
+      description: "Unlimited devices, CleanWeb ad-blocker & fast streaming.",
+      warranty: "Full duration warranty",
+      inStock: true,
+      variants: [
+        { label: "1 Month", price: 500 },
+        { label: "1 Year", price: 2600 },
+      ],
+    },
+
+    // Creative & Learning
+    {
+      id: "canva-1y",
+      name: "Canva Pro",
+      category: "creative",
+      badge: "1 Year",
+      description: "Canva Pro team/edu invite on your own email for 12 months.",
+      warranty: "1 Year full replacement warranty",
+      inStock: true,
+      variants: [{ label: "1 Year", price: 800 }],
+    },
+    {
+      id: "capcut-1y",
+      name: "CapCut Pro",
+      category: "creative",
+      badge: "1 Year",
+      description: "All Pro effects, auto-captions, AI cutout & 4K export.",
+      warranty: "1 Year full warranty",
+      inStock: true,
+      variants: [{ label: "1 Year", price: 2500 }],
+    },
+    {
+      id: "coursera-12m",
+      name: "Coursera Plus",
+      category: "creative",
+      badge: "12M New",
+      description: "Coursera Premium 12 Months New account with certificates.",
+      warranty: "12 Months full warranty",
+      inStock: true,
+      variants: [{ label: "12 Months (New)", price: 3500 }],
+    },
+  ],
+};
