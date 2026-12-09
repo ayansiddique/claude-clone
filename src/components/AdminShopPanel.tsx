@@ -14,12 +14,14 @@ import { DEFAULT_SHOP_SETTINGS, ShopSettings } from "@/lib/shopCatalog";
 type OrderRow = {
   id: string;
   clientName: string;
+  clientEmail?: string;
   whatsapp: string;
   productName: string;
   variant: string;
   amount: number;
   currency: string;
   paymentNote: string;
+  paymentScreenshot?: string;
   paymentStatus: "unpaid" | "paid";
   deliveryStatus: "pending" | "delivered";
   createdAt: string;
@@ -249,10 +251,25 @@ export function AdminShopPanel() {
                     <tr key={o.id} className="hover:bg-[#222222]">
                       <td className="py-2.5 pr-3 font-medium text-[#F5F5F5]">
                         <div>{o.clientName}</div>
+                        {o.clientEmail && (
+                          <div className="text-[10px] text-sky-400">
+                            {o.clientEmail}
+                          </div>
+                        )}
                         {o.paymentNote && (
                           <div className="text-[10px] text-[#A0A0A0]">
-                            {o.paymentNote}
+                            TRX: {o.paymentNote}
                           </div>
+                        )}
+                        {o.paymentScreenshot && (
+                          <a
+                            href={o.paymentScreenshot}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-0.5 inline-block text-[10px] text-[#D97757] underline"
+                          >
+                            View Screenshot
+                          </a>
                         )}
                       </td>
                       <td className="py-2.5 pr-3 text-[#D4D4D8]">{o.whatsapp}</td>
@@ -408,6 +425,21 @@ export function AdminShopPanel() {
                     In Stock
                   </label>
                 </div>
+                <textarea
+                  rows={2}
+                  value={prod.description}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSettings((s) => ({
+                      ...s,
+                      products: s.products.map((p, idx) =>
+                        idx === pIdx ? { ...p, description: val } : p
+                      ),
+                    }));
+                  }}
+                  placeholder="Product details / delivery format (for clients & Claude)..."
+                  className="mb-2 w-full resize-none rounded border border-[#2E2E34] bg-[#1A1A1F] px-2 py-1 text-[11px] text-[#D4D4D8] outline-none focus:border-[#D97757]"
+                />
                 <div className="space-y-1.5">
                   {prod.variants.map((v, vIdx) => (
                     <div

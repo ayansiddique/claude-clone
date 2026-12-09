@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   ExternalLink,
+  ImagePlus,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   X,
 } from "lucide-react";
 import {
@@ -24,12 +24,36 @@ const CATEGORY_TABS: Array<{ id: "all" | ShopCategory; label: string }> = [
   { id: "creative", label: "Creative & Edu" },
 ];
 
+async function compressScreenshot(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve("");
+    };
+    img.src = url;
+  });
+}
+
 export function SubscriptionStoreCard({
   initialCategory = "all",
 }: {
   initialCategory?: string;
 }) {
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
+  const [userAccountEmail, setUserAccountEmail] = useState("");
   const [category, setCategory] = useState<"all" | ShopCategory>(
     initialCategory === "ai" ||
       initialCategory === "streaming" ||
@@ -47,8 +71,11 @@ export function SubscriptionStoreCard({
     price: number;
   } | null>(null);
   const [clientName, setClientName] = useState("");
+  const [clientEmailInput, setClientEmailInput] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [paymentNote, setPaymentNote] = useState("");
+  const [screenshotData, setScreenshotData] = useState("");
+  const [screenshotName, setScreenshotName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [orderDoneId, setOrderDoneId] = useState<string | null>(null);
   const [orderErr, setOrderErr] = useState<string | null>(null);
@@ -58,6 +85,16 @@ export function SubscriptionStoreCard({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.products) setSettings(d);
+      })
+      .catch(() => {});
+
+    fetch("/api/usage", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((u) => {
+        if (u?.email) {
+          setUserAccountEmail(u.email);
+          setClientEmailInput(u.email);
+        }
       })
       .catch(() => {});
   }, []);
@@ -78,12 +115,14 @@ export function SubscriptionStoreCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clientName,
+          clientEmail: clientEmailInput || userAccountEmail,
           whatsapp,
           productName: orderTarget.product.name,
           variant: orderTarget.variantLabel,
           amount: orderTarget.price,
           currency: settings.currency,
           paymentNote,
+          paymentScreenshot: screenshotData,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -99,39 +138,32 @@ export function SubscriptionStoreCard({
     }
   };
 
-  const whatsappClean = settings.whatsappNumber.replace(/[^0-9]/g, "");
+  const whatsappClean = (settings.whatsappNumber || "923034581115").replace(
+    /[^0-9]/g,
+    ""
+  );
 
   return (
-    <div className="my-2 rounded-2xl border border-[#343434] bg-[#1A1A1D] p-4 font-sans text-xs text-[#F5F5F5]">
+    <div className="my-2 font-sans text-xs text-[#F5F5F5]">
+      {/* Clean Header + Category Pills (No heavy outer box) */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#D97757]/15 text-[#D97757]">
-            <ShoppingBag className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5 font-semibold text-[#F5F5F5]">
-              <span>{settings.shopName}</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                <Sparkles className="h-2.5 w-2.5" />
-                Instant Order
-              </span>
-            </div>
-            <div className="text-[11px] text-[#A0A0A0]">
-              Choose subscription, select duration &amp; place your order
-            </div>
-          </div>
+        <div className="flex items-center gap-2">
+          <ShoppingBag className="h-4 w-4 text-[#D97757]" />
+          <span className="text-sm font-semibold text-[#F5F5F5]">
+            {settings.shopName}
+          </span>
         </div>
 
-        <div className="flex flex-wrap gap-1 rounded-xl border border-[#2E2E34] bg-[#141416] p-1">
+        <div className="flex flex-wrap gap-1.5">
           {CATEGORY_TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setCategory(t.id)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+              className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
                 category === t.id
                   ? "bg-[#D97757] text-white"
-                  : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+                  : "bg-[#26262A] text-[#A0A0A0] hover:text-[#F5F5F5]"
               }`}
             >
               {t.label}
@@ -140,18 +172,18 @@ export function SubscriptionStoreCard({
         </div>
       </div>
 
-      {/* Product Grid */}
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      {/* Clean Borderless List / Rows */}
+      <div className="divide-y divide-[#2B2B30] rounded-xl border border-[#2B2B30] bg-[#1A1A1D]/70">
         {visibleProducts.map((prod) => {
           const vIdx = selectedVariantIdx[prod.id] ?? 0;
           const activeVar = prod.variants[vIdx] || prod.variants[0];
           return (
             <div
               key={prod.id}
-              className="flex flex-col justify-between rounded-xl border border-[#2E2E34] bg-[#222227] p-3 transition hover:border-[#D97757]/60"
+              className="flex flex-col justify-between gap-2.5 p-3 sm:flex-row sm:items-center"
             >
-              <div>
-                <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[13px] font-semibold text-[#F5F5F5]">
                     {prod.name}
                   </span>
@@ -160,8 +192,12 @@ export function SubscriptionStoreCard({
                       {prod.badge}
                     </span>
                   )}
+                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
+                    <ShieldCheck className="h-3 w-3" />
+                    {prod.warranty}
+                  </span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-[#A0A0A0]">
+                <p className="mt-0.5 text-[11px] text-[#A0A0A0]">
                   {prod.description}
                 </p>
 
@@ -177,29 +213,23 @@ export function SubscriptionStoreCard({
                             [prod.id]: idx,
                           }))
                         }
-                        className={`rounded-md border px-2 py-0.5 text-[10px] transition ${
+                        className={`rounded-md px-2 py-0.5 text-[10px] transition ${
                           idx === vIdx
-                            ? "border-[#D97757] bg-[#D97757]/20 font-medium text-[#F5F5F5]"
-                            : "border-[#34343B] bg-[#18181B] text-[#A0A0A0] hover:text-[#F5F5F5]"
+                            ? "bg-[#D97757]/25 font-semibold text-[#F5F5F5] ring-1 ring-[#D97757]"
+                            : "bg-[#26262B] text-[#A0A0A0] hover:text-[#F5F5F5]"
                         }`}
                       >
-                        {v.label}
+                        {v.label} · {settings.currency} {v.price}
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="mt-3 flex items-center justify-between border-t border-[#2E2E34] pt-2.5">
-                <div>
-                  <div className="text-sm font-bold text-[#F5F5F5]">
-                    {settings.currency} {activeVar?.price.toLocaleString()}
-                  </div>
-                  <div className="flex items-center gap-1 text-[10px] text-emerald-400">
-                    <ShieldCheck className="h-3 w-3" />
-                    {prod.warranty}
-                  </div>
-                </div>
+              <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                <span className="text-sm font-bold text-[#F5F5F5]">
+                  {settings.currency} {activeVar?.price.toLocaleString()}
+                </span>
                 <button
                   type="button"
                   onClick={() => {
@@ -211,9 +241,9 @@ export function SubscriptionStoreCard({
                     setOrderDoneId(null);
                     setOrderErr(null);
                   }}
-                  className="rounded-lg bg-[#D97757] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#c56849]"
+                  className="rounded-lg bg-[#D97757] px-3.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#c56849]"
                 >
-                  Order Now
+                  Order
                 </button>
               </div>
             </div>
@@ -221,60 +251,73 @@ export function SubscriptionStoreCard({
         })}
       </div>
 
-      {/* Inline Order Modal */}
+      {/* Centered Order Popup Modal */}
       {orderTarget && (
-        <div className="mt-3 rounded-xl border border-[#D97757]/50 bg-[#141417] p-3.5">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="font-semibold text-[#F5F5F5]">
-              Order: {orderTarget.product.name} ({orderTarget.variantLabel}) —{" "}
-              {settings.currency} {orderTarget.price.toLocaleString()}
-            </div>
-            <button
-              type="button"
-              onClick={() => setOrderTarget(null)}
-              className="rounded p-1 text-[#A0A0A0] hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <p className="mb-2.5 rounded-lg bg-[#1F1F24] px-2.5 py-1.5 text-[11px] text-[#D4D4D8]">
-            Payment Info: {settings.paymentDetails}
-          </p>
-
-          {orderDoneId ? (
-            <div className="space-y-2 rounded-xl bg-emerald-500/10 p-3 text-emerald-300">
-              <div className="flex items-center gap-1.5 font-medium">
-                <CheckCircle2 className="h-4 w-4" />
-                Order received! ID: {orderDoneId}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#34343B] bg-[#1B1B1F] p-5 shadow-2xl">
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[#F5F5F5]">
+                  {orderTarget.product.name} ({orderTarget.variantLabel})
+                </h3>
+                <p className="text-xs font-bold text-[#D97757]">
+                  Price: {settings.currency} {orderTarget.price.toLocaleString()}
+                </p>
               </div>
-              <p className="text-[11px] text-[#D4D4D8]">
-                Aapka order save ho gaya hai aur team aapke WhatsApp par delivery karegi.
-              </p>
-              {whatsappClean && (
+              <button
+                type="button"
+                onClick={() => setOrderTarget(null)}
+                className="rounded-lg p-1 text-[#A0A0A0] hover:bg-[#2A2A32] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
+              <div className="font-semibold text-emerald-300">
+                Payment Details:
+              </div>
+              <div className="mt-0.5">{settings.paymentDetails}</div>
+            </div>
+
+            {orderDoneId ? (
+              <div className="space-y-3 rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
+                <div className="flex items-center gap-1.5 text-sm font-semibold">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Order Placed! ({orderDoneId})
+                </div>
+                <p className="text-[11px] text-[#D4D4D8]">
+                  Aapki details aur payment info store ho gayi hain. Neeche button par click karke WhatsApp par receipt bhej dein:
+                </p>
                 <a
                   href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
-                    `Assalam o Alaikum! Maine order place kiya hai:\nOrder ID: ${orderDoneId}\nProduct: ${orderTarget.product.name} (${orderTarget.variantLabel})\nPrice: ${settings.currency} ${orderTarget.price}\nName: ${clientName}\nWhatsApp: ${whatsapp}\nNote: ${paymentNote || "N/A"}`
+                    `Assalam o Alaikum! New Order:\nOrder ID: ${orderDoneId}\nProduct: ${orderTarget.product.name} (${orderTarget.variantLabel})\nAmount: ${settings.currency} ${orderTarget.price}\nName: ${clientName}\nAccount Email: ${clientEmailInput || userAccountEmail || "N/A"}\nWhatsApp: ${whatsapp}\nPayment TRX / Note: ${paymentNote || "Screenshot attached"}`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-medium text-white hover:bg-emerald-500"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  Send Receipt on WhatsApp
+                  Send Order &amp; Screenshot on WhatsApp
                 </a>
-              )}
-            </div>
-          ) : (
-            <form onSubmit={handleOrderSubmit} className="space-y-2">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              </div>
+            ) : (
+              <form onSubmit={handleOrderSubmit} className="space-y-2.5">
                 <input
                   type="text"
                   required
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Your Name"
-                  className="rounded-lg border border-[#34343B] bg-[#1D1D22] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  placeholder="Your Full Name"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+                <input
+                  type="email"
+                  required
+                  value={clientEmailInput}
+                  onChange={(e) => setClientEmailInput(e.target.value)}
+                  placeholder="Your Claude-Clone Gmail (delivery email)"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
                 />
                 <input
                   type="text"
@@ -282,43 +325,52 @@ export function SubscriptionStoreCard({
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
                   placeholder="Your WhatsApp Number (03xx...)"
-                  className="rounded-lg border border-[#34343B] bg-[#1D1D22] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
                 />
-              </div>
-              <input
-                type="text"
-                value={paymentNote}
-                onChange={(e) => setPaymentNote(e.target.value)}
-                placeholder="Payment TRX ID / Note (optional)"
-                className="w-full rounded-lg border border-[#34343B] bg-[#1D1D22] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-              />
-              {orderErr && (
-                <p className="text-[11px] text-red-400">{orderErr}</p>
-              )}
-              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  required
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                  placeholder="Payment TRX ID / JazzCash Reference"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A3A44] bg-[#141417] px-3 py-2.5 text-xs text-[#D4D4D8] hover:border-[#D97757]">
+                  <ImagePlus className="h-4 w-4 text-[#D97757]" />
+                  <span>
+                    {screenshotName
+                      ? `Attached: ${screenshotName.slice(0, 24)}`
+                      : "Upload Payment Screenshot (SS)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setScreenshotName(f.name);
+                      const compressed = await compressScreenshot(f);
+                      setScreenshotData(compressed);
+                    }}
+                  />
+                </label>
+
+                {orderErr && (
+                  <p className="text-[11px] text-red-400">{orderErr}</p>
+                )}
+
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-lg bg-[#D97757] px-4 py-2 text-xs font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+                  className="w-full rounded-xl bg-[#D97757] py-2.5 text-xs font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
                 >
-                  {submitting ? "Placing Order..." : "Confirm Order"}
+                  {submitting ? "Submitting Order..." : "Confirm Order"}
                 </button>
-                {whatsappClean && (
-                  <a
-                    href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
-                      `Hi! Mujhe ${orderTarget.product.name} (${orderTarget.variantLabel}) chahiye (${settings.currency} ${orderTarget.price}).`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#34343B] bg-[#1D1D22] px-3 py-2 text-xs text-[#D4D4D8] hover:border-emerald-500/60"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-emerald-400" />
-                    Direct WhatsApp
-                  </a>
-                )}
-              </div>
-            </form>
-          )}
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

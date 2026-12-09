@@ -26,9 +26,9 @@ export type ShopSettings = {
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   shopName: "Advertyx Digital Store",
-  whatsappNumber: "",
+  whatsappNumber: "923034581115",
   currency: "Rs.",
-  paymentDetails: "JazzCash / EasyPaisa / Bank Transfer (details shared on order)",
+  paymentDetails: "JazzCash — Name: Ali Ahmed · Number: 03034581115",
   products: [
     // AI Tools
     {
@@ -114,16 +114,17 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
       name: "Prime Video",
       category: "streaming",
       badge: "1M - 6M",
-      description: "Amazon Prime Video 4K UHD streaming on TV, Mobile & PC.",
+      description:
+        "Amazon Prime Video 4K UHD private profile. Purchase ke baad Email, Password, Profile Name & PIN milega.",
       warranty: "Full duration replacement warranty",
       inStock: true,
       variants: [
-        { label: "1 Month", price: 350 },
-        { label: "2 Months", price: 650 },
-        { label: "3 Months", price: 950 },
-        { label: "4 Months", price: 1200 },
-        { label: "5 Months", price: 1450 },
-        { label: "6 Months", price: 1700 },
+        { label: "1 Month", price: 150 },
+        { label: "2 Months", price: 280 },
+        { label: "3 Months", price: 400 },
+        { label: "4 Months", price: 580 },
+        { label: "5 Months", price: 750 },
+        { label: "6 Months", price: 900 },
       ],
     },
     {
@@ -131,10 +132,11 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
       name: "Spotify Premium",
       category: "streaming",
       badge: "3 Months",
-      description: "Ad-free music, offline downloads & high-quality audio.",
+      description:
+        "Ready-made Spotify Premium 3 Months account format (Email & Password). Ad-free music & offline downloads.",
       warranty: "3 Months full warranty",
       inStock: true,
-      variants: [{ label: "3 Months", price: 900 }],
+      variants: [{ label: "3 Months", price: 550 }],
     },
     {
       id: "netflix",

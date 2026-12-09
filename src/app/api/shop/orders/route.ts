@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMongoDb } from "@/lib/mongodb";
 import { isAdminRequest } from "@/lib/adminAuth";
+import { createServerSupabase } from "@/lib/supabase/server";
 
 export async function GET(req: NextRequest) {
   if (!isAdminRequest(req)) {
@@ -41,12 +42,14 @@ export async function GET(req: NextRequest) {
     return {
       id: String(o.id),
       clientName: String(o.client_name || ""),
+      clientEmail: String(o.client_email || ""),
       whatsapp: String(o.whatsapp || ""),
       productName: String(o.product_name || ""),
       variant: String(o.variant || ""),
       amount,
       currency: String(o.currency || "Rs."),
       paymentNote: String(o.payment_note || ""),
+      paymentScreenshot: String(o.payment_screenshot || ""),
       paymentStatus,
       deliveryStatus,
       createdAt: String(o.created_at || ""),
@@ -71,17 +74,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Database unavailable" }, { status: 500 });
   }
 
+  let authEmail = "";
+  try {
+    const supabase = await createServerSupabase();
+    if (supabase) {
+      const { data } = await supabase.auth.getUser();
+      authEmail = data?.user?.email || "";
+    }
+  } catch {
+    // ignore
+  }
+
   const body = (await req.json()) as {
     clientName?: string;
+    clientEmail?: string;
     whatsapp?: string;
     productName?: string;
     variant?: string;
     amount?: number;
     currency?: string;
     paymentNote?: string;
+    paymentScreenshot?: string;
   };
 
   const clientName = (body.clientName || "").trim();
+  const clientEmail = (authEmail || body.clientEmail || "").trim();
   const whatsapp = (body.whatsapp || "").trim();
   const productName = (body.productName || "").trim();
   const variant = (body.variant || "").trim();
@@ -96,19 +113,25 @@ export async function POST(req: NextRequest) {
   const order = {
     id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     client_name: clientName.slice(0, 80),
+    client_email: clientEmail.slice(0, 120),
     whatsapp: whatsapp.slice(0, 30),
     product_name: productName.slice(0, 80),
     variant: variant.slice(0, 60),
     amount: Number(body.amount || 0),
     currency: (body.currency || "Rs.").slice(0, 10),
     payment_note: (body.paymentNote || "").slice(0, 160),
+    payment_screenshot: (body.paymentScreenshot || "").slice(0, 450_000),
     payment_status: "unpaid",
     delivery_status: "pending",
     created_at: new Date().toISOString(),
   };
 
   await db.collection("shop_orders").insertOne(order);
-  return NextResponse.json({ ok: true, orderId: order.id });
+  return NextResponse.json({
+    ok: true,
+    orderId: order.id,
+    clientEmail: order.client_email,
+  });
 }
 
 export async function PATCH(req: NextRequest) {
