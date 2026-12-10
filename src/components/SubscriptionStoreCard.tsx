@@ -172,7 +172,161 @@ export function SubscriptionStoreCard({
 
   return (
     <div className="my-2 font-sans text-xs text-[#F5F5F5]">
-      {/* Clean Header + Category Pills (No heavy outer box) */}
+      {orderTarget ? (
+        <div className="rounded-xl border border-[#2B2B30] bg-[#1A1A1D]/90 p-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setOrderTarget(null)}
+              className="rounded-lg bg-[#26262B] px-2.5 py-1 text-[11px] text-[#D4D4D8] hover:text-white"
+            >
+              ← Back to Plans
+            </button>
+            <div className="text-right">
+              <div className="text-xs font-semibold text-[#F5F5F5]">
+                {orderTarget.product.name} ({orderTarget.variantLabel})
+              </div>
+              <div className="text-xs font-bold text-[#D97757]">
+                {settings.currency} {orderTarget.price.toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          <div className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
+            <div className="font-semibold text-emerald-300">
+              Payment Details:
+            </div>
+            <div className="mt-0.5">{settings.paymentDetails}</div>
+          </div>
+
+          {orderDoneId ? (
+            <div className="space-y-3 rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-sm font-semibold">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Order Placed! ({orderDoneId})
+                </div>
+                {!deliveredCreds && (
+                  <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">
+                    {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:
+                    {String(secondsLeft % 60).padStart(2, "0")}
+                  </span>
+                )}
+              </div>
+
+              {deliveredCreds ? (
+                <div className="space-y-2 rounded-lg border border-emerald-500/40 bg-[#141417] p-3 text-xs text-[#F5F5F5]">
+                  <div className="font-semibold text-emerald-400">
+                    Account Delivered!
+                  </div>
+                  <pre className="whitespace-pre-wrap font-mono text-[11px] text-[#E5E5E5]">
+                    {deliveredCreds}
+                  </pre>
+                  {settings.chatgptLoginVideoUrl && (
+                    <a
+                      href={settings.chatgptLoginVideoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-[#D97757] underline"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Watch Login Guide Video
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-[#D4D4D8]">
+                  35-minute delivery timer shuru ho gaya hai! Payment verify hote hi aapka Email, Password, 2FA Key / Profile yahin aur aapke WhatsApp par mil jayega.
+                </p>
+              )}
+
+              <a
+                href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
+                  `Assalam o Alaikum! New Order:\nOrder ID: ${orderDoneId}\nProduct: ${orderTarget.product.name} (${orderTarget.variantLabel})\nAmount: ${settings.currency} ${orderTarget.price}\nName: ${clientName}\nAccount Email: ${clientEmailInput || userAccountEmail || "N/A"}\nWhatsApp: ${whatsapp}\nPayment TRX / Note: ${paymentNote || "Screenshot attached"}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-medium text-white hover:bg-emerald-500"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Send Payment Slip on WhatsApp
+              </a>
+            </div>
+          ) : (
+            <form onSubmit={handleOrderSubmit} className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="Your Full Name"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+                <input
+                  type="email"
+                  required
+                  value={clientEmailInput}
+                  onChange={(e) => setClientEmailInput(e.target.value)}
+                  placeholder="Your Claude-Clone Gmail (delivery email)"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(e.target.value)}
+                  placeholder="Your WhatsApp Number (03xx...)"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                  placeholder="Payment TRX ID / JazzCash Ref"
+                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A3A44] bg-[#141417] px-3 py-2.5 text-xs text-[#D4D4D8] hover:border-[#D97757]">
+                <ImagePlus className="h-4 w-4 text-[#D97757]" />
+                <span>
+                  {screenshotName
+                    ? `Attached: ${screenshotName.slice(0, 24)}`
+                    : "Upload Payment Screenshot (SS)"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setScreenshotName(f.name);
+                    const compressed = await compressScreenshot(f);
+                    setScreenshotData(compressed);
+                  }}
+                />
+              </label>
+
+              {orderErr && (
+                <p className="text-[11px] text-red-400">{orderErr}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-xl bg-[#D97757] py-2.5 text-xs font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+              >
+                {submitting ? "Submitting Order..." : "Confirm Order"}
+              </button>
+            </form>
+          )}
+        </div>
+      ) : (
+      <>
+      {/* Clean Header + Category Pills */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShoppingBag className="h-4 w-4 text-[#D97757]" />
@@ -277,160 +431,7 @@ export function SubscriptionStoreCard({
           );
         })}
       </div>
-
-      {/* Centered Order Popup Modal */}
-      {orderTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#34343B] bg-[#1B1B1F] p-5 shadow-2xl">
-            <div className="mb-3 flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-[#F5F5F5]">
-                  {orderTarget.product.name} ({orderTarget.variantLabel})
-                </h3>
-                <p className="text-xs font-bold text-[#D97757]">
-                  Price: {settings.currency} {orderTarget.price.toLocaleString()}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOrderTarget(null)}
-                className="rounded-lg p-1 text-[#A0A0A0] hover:bg-[#2A2A32] hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-[11px] text-emerald-200">
-              <div className="font-semibold text-emerald-300">
-                Payment Details:
-              </div>
-              <div className="mt-0.5">{settings.paymentDetails}</div>
-            </div>
-
-            {orderDoneId ? (
-              <div className="space-y-3 rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Order Placed! ({orderDoneId})
-                  </div>
-                  {!deliveredCreds && (
-                    <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">
-                      {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:
-                      {String(secondsLeft % 60).padStart(2, "0")}
-                    </span>
-                  )}
-                </div>
-
-                {deliveredCreds ? (
-                  <div className="space-y-2 rounded-lg border border-emerald-500/40 bg-[#141417] p-3 text-xs text-[#F5F5F5]">
-                    <div className="font-semibold text-emerald-400">
-                      Account Delivered!
-                    </div>
-                    <pre className="whitespace-pre-wrap font-mono text-[11px] text-[#E5E5E5]">
-                      {deliveredCreds}
-                    </pre>
-                    {settings.chatgptLoginVideoUrl && (
-                      <a
-                        href={settings.chatgptLoginVideoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-[#D97757] underline"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        Watch Login Guide Video
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-[#D4D4D8]">
-                    35-minute delivery timer shuru ho gaya hai! Payment verify hote hi aapka Email, Password, 2FA Key / Profile yahin aur aapke WhatsApp par mil jayega.
-                  </p>
-                )}
-
-                <a
-                  href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
-                    `Assalam o Alaikum! New Order:\nOrder ID: ${orderDoneId}\nProduct: ${orderTarget.product.name} (${orderTarget.variantLabel})\nAmount: ${settings.currency} ${orderTarget.price}\nName: ${clientName}\nAccount Email: ${clientEmailInput || userAccountEmail || "N/A"}\nWhatsApp: ${whatsapp}\nPayment TRX / Note: ${paymentNote || "Screenshot attached"}`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-medium text-white hover:bg-emerald-500"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Send Payment Slip on WhatsApp
-                </a>
-              </div>
-            ) : (
-              <form onSubmit={handleOrderSubmit} className="space-y-2.5">
-                <input
-                  type="text"
-                  required
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Your Full Name"
-                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                />
-                <input
-                  type="email"
-                  required
-                  value={clientEmailInput}
-                  onChange={(e) => setClientEmailInput(e.target.value)}
-                  placeholder="Your Claude-Clone Gmail (delivery email)"
-                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                />
-                <input
-                  type="text"
-                  required
-                  value={whatsapp}
-                  onChange={(e) => setWhatsapp(e.target.value)}
-                  placeholder="Your WhatsApp Number (03xx...)"
-                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                />
-                <input
-                  type="text"
-                  required
-                  value={paymentNote}
-                  onChange={(e) => setPaymentNote(e.target.value)}
-                  placeholder="Payment TRX ID / JazzCash Reference"
-                  className="w-full rounded-xl border border-[#34343B] bg-[#141417] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-                />
-
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A3A44] bg-[#141417] px-3 py-2.5 text-xs text-[#D4D4D8] hover:border-[#D97757]">
-                  <ImagePlus className="h-4 w-4 text-[#D97757]" />
-                  <span>
-                    {screenshotName
-                      ? `Attached: ${screenshotName.slice(0, 24)}`
-                      : "Upload Payment Screenshot (SS)"}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      setScreenshotName(f.name);
-                      const compressed = await compressScreenshot(f);
-                      setScreenshotData(compressed);
-                    }}
-                  />
-                </label>
-
-                {orderErr && (
-                  <p className="text-[11px] text-red-400">{orderErr}</p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full rounded-xl bg-[#D97757] py-2.5 text-xs font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
-                >
-                  {submitting ? "Submitting Order..." : "Confirm Order"}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
+      </>
       )}
     </div>
   );

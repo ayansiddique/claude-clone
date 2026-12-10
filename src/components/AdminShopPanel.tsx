@@ -104,16 +104,79 @@ export function AdminShopPanel() {
   const handleAddStock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStockCreds.trim()) return;
-    await fetch("/api/shop/stock", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        productName: newStockProduct,
-        credentials: newStockCreds,
-      }),
-    });
+    const lines = newStockCreds
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      await fetch("/api/shop/stock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productName: newStockProduct,
+          credentials: line,
+        }),
+      });
+    }
     setNewStockCreds("");
     await loadShopData();
+  };
+
+  const handleAutoAssignStock = async (order: OrderRow) => {
+    const match = stock.find(
+      (s) =>
+        s.status === "available" &&
+        s.productName.toLowerCase().includes(order.productName.toLowerCase().split(" ")[0])
+    );
+    if (!match) {
+      window.alert(`No available stock found for ${order.productName}.`);
+      return;
+    }
+    await fetch("/api/shop/stock", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: match.id,
+        status: "used",
+        assignedOrderId: order.id,
+      }),
+    });
+    await handleToggleOrder(order.id, {
+      paymentStatus: "paid",
+      deliveryStatus: "delivered",
+      deliveredCredentials: match.credentials,
+    });
+  };
+
+  const handlePrint7DayPdf = () => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recent = orders.filter(
+      (o) => new Date(o.createdAt).getTime() >= sevenDaysAgo
+    );
+    const total7d = recent.reduce((sum, o) => sum + (o.amount || 0), 0);
+    const rowsHtml = recent
+      .map(
+        (o) => `<tr>
+          <td>${new Date(o.createdAt).toLocaleString()}</td>
+          <td>${o.clientName} (${o.clientEmail || "N/A"})</td>
+          <td>${o.whatsapp}</td>
+          <td>${o.productName} (${o.variant})</td>
+          <td>${o.currency} ${o.amount}</td>
+          <td>${o.paymentStatus.toUpperCase()} / ${o.deliveryStatus.toUpperCase()}</td>
+        </tr>`
+      )
+      .join("");
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<!DOCTYPE html><html><head><title>7-Day Sales Report</title>
+      <style>body{font-family:system-ui,sans-serif;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ddd;padding:8px;font-size:12px;text-align:left}th{background:#f4f4f5}</style>
+      </head><body>
+      <h2>${settings.shopName} — 7-Day Sales & Client Report</h2>
+      <p>Generated: ${new Date().toLocaleString()} | Orders: ${recent.length} | Total: ${settings.currency} ${total7d.toLocaleString()}</p>
+      <table><thead><tr><th>Date</th><th>Client & Email</th><th>WhatsApp</th><th>Product</th><th>Amount</th><th>Status</th></tr></thead>
+      <tbody>${rowsHtml || '<tr><td colspan="6">No orders in the last 7 days.</td></tr>'}</tbody></table>
+      <script>window.onload=function(){window.print()}</script></body></html>`);
+    w.document.close();
   };
 
   const handleDeleteStock = async (id: string) => {
@@ -272,7 +335,15 @@ export function AdminShopPanel() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={handlePrint7DayPdf}
+              className="flex items-center gap-1.5 rounded-lg border border-[#343434] bg-[#121212] px-3 py-1.5 text-xs text-[#F5F5F5] hover:border-[#D97757]"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              7-Day Sales Report (PDF)
+            </button>
             <button
               type="button"
               onClick={handleExportCsv}
@@ -376,6 +447,14 @@ export function AdminShopPanel() {
                             </button>
                             <button
                               type="button"
+                              onClick={() => handleAutoAssignStock(o)}
+                              title="Pick next available account from Stock Vault & deliver"
+                              className="rounded bg-emerald-600/80 px-2 py-1 text-[11px] text-white hover:bg-emerald-500"
+                            >
+                              Auto-Stock
+                            </button>
+                            <button
+                              type="button"
                               onClick={() =>
                                 handleToggleOrder(o.id, {
                                   deliveryStatus:
@@ -434,13 +513,13 @@ export function AdminShopPanel() {
                   </option>
                 ))}
               </select>
-              <input
-                type="text"
+              <textarea
+                rows={3}
                 required
                 value={newStockCreds}
                 onChange={(e) => setNewStockCreds(e.target.value)}
-                placeholder="Email | Password | 2FA Key / Profile Name & PIN..."
-                className="flex-1 rounded-lg border border-[#343434] bg-[#1E1E22] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
+                placeholder="Paste 1 or 20-30 accounts (one per line): Email | Password | 2FA Key / Profile & PIN..."
+                className="flex-1 resize-y rounded-lg border border-[#343434] bg-[#1E1E22] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
               />
               <button
                 type="submit"

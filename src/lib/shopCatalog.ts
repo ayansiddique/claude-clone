@@ -112,6 +112,16 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
       inStock: true,
       variants: [{ label: "1B Account", price: 3200 }],
     },
+    {
+      id: "muse-2b",
+      name: "Muse 2B Account",
+      category: "ai",
+      badge: "Ultra Quota",
+      description: "Muse 2B ultra-capacity account for heavy creators.",
+      warranty: "Full replacement warranty",
+      inStock: true,
+      variants: [{ label: "2B Account", price: 4500 }],
+    },
 
     // Streaming
     {

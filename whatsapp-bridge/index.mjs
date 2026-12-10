@@ -1,6 +1,8 @@
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   downloadMediaMessage,
+  fetchLatestBaileysVersion,
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
 import qrcode from "qrcode-terminal";
@@ -9,15 +11,10 @@ import fs from "fs";
 const API_URL =
   process.env.CLAUDE_AGENT_URL ||
   "https://claude-clone-liart.vercel.app/api/whatsapp/agent";
-const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
+const BRIDGE_SECRET =
+  process.env.WHATSAPP_BRIDGE_SECRET ||
+  "9f3a8c7e1b4d2f6a0e5c8b9d3a7f1e4c2b6a9d8e5f1c3b7a4d2e9f8c6b1a3d5e";
 const SUPPORT_JID = "923275991628@s.whatsapp.net";
-
-if (!BRIDGE_SECRET) {
-  console.error(
-    "ERROR: WHATSAPP_BRIDGE_SECRET env var is required for security before starting."
-  );
-  process.exit(1);
-}
 
 // Per-user rate limiter (anti-spam / anti-abuse)
 const rateMap = new Map();
@@ -35,6 +32,17 @@ function isRateLimited(phone) {
   return entry.count > 12;
 }
 
+const silentLogger = {
+  level: "silent",
+  trace: () => {},
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+  fatal: () => {},
+  child: () => silentLogger,
+};
+
 async function emergencyDisconnect(sock, reason) {
   console.error("SECURITY ALERT — Disconnecting:", reason);
   try {
@@ -42,7 +50,7 @@ async function emergencyDisconnect(sock, reason) {
       text: `SECURITY ALERT: WhatsApp AI Bridge auto-disconnected!\nReason: ${reason}\nCheck Linked Devices on your phone.`,
     });
   } catch {
-    // ignore if already offline
+    // ignore
   }
   try {
     await sock.logout();
@@ -59,10 +67,14 @@ async function emergencyDisconnect(sock, reason) {
 
 async function startBridge() {
   const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
+  const { version } = await fetchLatestBaileysVersion();
+
   const sock = makeWASocket({
+    version,
     auth: state,
+    logger: silentLogger,
     printQRInTerminal: false,
-    browser: ["Advertyx Claude AI", "Chrome", "1.0.0"],
+    browser: Browsers.macOS("Chrome"),
   });
 
   sock.ev.on("creds.update", saveCreds);
@@ -70,6 +82,7 @@ async function startBridge() {
   sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
+      console.clear();
       console.log(
         "\nScan this QR Code from WhatsApp -> Settings -> Linked Devices:\n"
       );
@@ -84,20 +97,20 @@ async function startBridge() {
         fs.rmSync("./auth_info", { recursive: true, force: true });
         process.exit(0);
       } else {
-        console.log("Connection interrupted. Reconnecting...");
-        startBridge();
+        console.log("Reconnecting in 3s...");
+        setTimeout(startBridge, 3000);
       }
     } else if (connection === "open") {
       consecutiveErrors = 0;
       console.log(
-        'WhatsApp AI Sales Agent Connected! (Shown as "Advertyx Claude AI" in Linked Devices)'
+        "\nWhatsApp AI Sales Agent CONNECTED! (Check Linked Devices on your phone)"
       );
       try {
         await sock.sendMessage(SUPPORT_JID, {
           text: 'Advertyx Claude AI Agent is now CONNECTED to your WhatsApp.\nSend "/stop" anytime to instantly disconnect & unlink.',
         });
       } catch {
-        // ignore startup notice failure
+        // ignore
       }
     }
   });
@@ -116,9 +129,7 @@ async function startBridge() {
       }
 
       const fromPhone = remoteJid.replace(/@s\.whatsapp\.net$/, "");
-      if (isRateLimited(fromPhone)) {
-        continue;
-      }
+      if (isRateLimited(fromPhone)) continue;
 
       const senderName = msg.pushName || "Client";
       const text =
@@ -158,9 +169,7 @@ async function startBridge() {
           await emergencyDisconnect(sock, "Unauthorized API secret mismatch (401)");
           return;
         }
-        if (!res.ok) {
-          throw new Error(`Agent API HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`Agent API HTTP ${res.status}`);
 
         consecutiveErrors = 0;
         const data = await res.json();
@@ -169,7 +178,6 @@ async function startBridge() {
           await emergencyDisconnect(sock, "Owner triggered /stop kill-switch");
           return;
         }
-
         if (data.reply) {
           await sock.sendMessage(remoteJid, { text: data.reply });
         }
@@ -194,7 +202,7 @@ async function startBridge() {
         }
       } catch (err) {
         consecutiveErrors += 1;
-        console.error("Bridge error:", err);
+        console.error("Bridge error:", err.message || err);
         if (consecutiveErrors >= 5) {
           await emergencyDisconnect(
             sock,
