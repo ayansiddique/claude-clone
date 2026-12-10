@@ -1,4 +1,4 @@
-export type ShopCategory = "ai" | "streaming" | "vpn" | "creative";
+export type ShopCategory = "ai" | "muse" | "streaming" | "vpn" | "creative";
 
 export type ShopVariant = {
   label: string;
@@ -88,37 +88,42 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
       variants: [{ label: "1 Month Non-Warranty", price: 2200 }],
     },
     {
-      id: "muse-tokens",
-      name: "Muse Tokens",
-      category: "ai",
-      description: "High-limit Muse AI generation tokens pack.",
-      warranty: "Instant delivery",
+      id: "muse-1b-video",
+      name: "Muse 1B Video Gen",
+      category: "muse",
+      badge: "Video Gen · 1B",
+      description:
+        "1B Muse AI account with Video Generation enabled. Token warranty included (token mein jo issue aayega wo solve hoga).",
+      warranty: "Token Warranty Included",
       inStock: true,
-      variants: [{ label: "Standard Pack", price: 1500 }],
+      variants: [{ label: "1B Video Gen Account", price: 450 }],
     },
     {
-      id: "muse-accounts",
-      name: "Muse Accounts",
-      category: "ai",
-      description: "Ready-to-use verified Muse AI account.",
+      id: "muse-1b-simple",
+      name: "Muse 1B Simple",
+      category: "muse",
+      badge: "1B · No Video",
+      description:
+        "1B Muse AI simple account (without video generation).",
       warranty: "Login guarantee",
       inStock: true,
-      variants: [{ label: "1 Account", price: 2000 }],
+      variants: [{ label: "1B Simple Account", price: 280 }],
     },
     {
-      id: "muse-1b",
-      name: "Muse 1B Account",
-      category: "ai",
-      badge: "High Quota",
-      description: "Muse 1B high-capacity account for heavy creators.",
-      warranty: "Full replacement warranty",
+      id: "muse-basic",
+      name: "Muse Basic Account",
+      category: "muse",
+      badge: "No Tokens",
+      description:
+        "Muse AI starter account (without tokens & without video generation).",
+      warranty: "Login guarantee",
       inStock: true,
-      variants: [{ label: "1B Account", price: 3200 }],
+      variants: [{ label: "Basic Account", price: 100 }],
     },
     {
       id: "muse-2b",
       name: "Muse 2B Account",
-      category: "ai",
+      category: "muse",
       badge: "Ultra Quota",
       description: "Muse 2B ultra-capacity account for heavy creators.",
       warranty: "Full replacement warranty",

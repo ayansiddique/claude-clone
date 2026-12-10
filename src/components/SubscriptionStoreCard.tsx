@@ -18,6 +18,7 @@ import {
 
 const CATEGORY_TABS: Array<{ id: "all" | ShopCategory; label: string }> = [
   { id: "all", label: "All" },
+  { id: "muse", label: "Muse AI" },
   { id: "ai", label: "AI Tools" },
   { id: "streaming", label: "Streaming" },
   { id: "vpn", label: "VPNs" },
@@ -53,9 +54,11 @@ export function SubscriptionStoreCard({
   initialCategory?: string;
 }) {
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
+  const [stockCounts, setStockCounts] = useState<Record<string, number>>({});
   const [userAccountEmail, setUserAccountEmail] = useState("");
   const [category, setCategory] = useState<"all" | ShopCategory>(
     initialCategory === "ai" ||
+      initialCategory === "muse" ||
       initialCategory === "streaming" ||
       initialCategory === "vpn" ||
       initialCategory === "creative"
@@ -138,6 +141,7 @@ export function SubscriptionStoreCard({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.products) setSettings(d);
+        if (d?.stockCounts) setStockCounts(d.stockCounts);
       })
       .catch(() => {});
 
@@ -417,6 +421,11 @@ export function SubscriptionStoreCard({
                   {prod.badge && (
                     <span className="rounded-full bg-[#D97757]/15 px-2 py-0.5 text-[10px] font-medium text-[#D97757]">
                       {prod.badge}
+                    </span>
+                  )}
+                  {(stockCounts[prod.name.toLowerCase()] || 0) > 0 && (
+                    <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      {stockCounts[prod.name.toLowerCase()]} in stock
                     </span>
                   )}
                   <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">

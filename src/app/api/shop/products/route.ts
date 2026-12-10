@@ -8,7 +8,21 @@ export async function GET(req: NextRequest) {
   try {
     const db = await getMongoDb();
     if (db) {
-      const doc = await db.collection("shop_config").findOne({ id: "default" });
+      const [doc, stockDocs] = await Promise.all([
+        db.collection("shop_config").findOne({ id: "default" }),
+        db
+          .collection("shop_stock")
+          .find({ status: "available" })
+          .project({ product_name: 1 })
+          .toArray(),
+      ]);
+
+      const stockCounts: Record<string, number> = {};
+      for (const s of stockDocs) {
+        const key = String(s.product_name || "").trim().toLowerCase();
+        if (key) stockCounts[key] = (stockCounts[key] || 0) + 1;
+      }
+
       if (doc) {
         return NextResponse.json({
           shopName: doc.shopName || DEFAULT_SHOP_SETTINGS.shopName,
@@ -18,6 +32,7 @@ export async function GET(req: NextRequest) {
             doc.paymentDetails || DEFAULT_SHOP_SETTINGS.paymentDetails,
           chatgptLoginVideoUrl: doc.chatgptLoginVideoUrl || "",
           otpEnabled: Boolean(doc.otpImapEmail && doc.otpImapAppPassword),
+          stockCounts,
           ...(admin
             ? {
                 otpImapEmail: doc.otpImapEmail || "",
@@ -30,11 +45,12 @@ export async function GET(req: NextRequest) {
               : DEFAULT_SHOP_SETTINGS.products,
         });
       }
+      return NextResponse.json({ ...DEFAULT_SHOP_SETTINGS, stockCounts });
     }
   } catch {
     // fallback to defaults
   }
-  return NextResponse.json(DEFAULT_SHOP_SETTINGS);
+  return NextResponse.json({ ...DEFAULT_SHOP_SETTINGS, stockCounts: {} });
 }
 
 export async function POST(req: NextRequest) {
