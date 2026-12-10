@@ -29,6 +29,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const creds = String(order.delivered_credentials || "");
+    const emailMatch = creds.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const accountEmail = emailMatch ? emailMatch[0].toLowerCase() : "";
+
+    // 1. Try temp-mail.io public inbox API for non-Gmail temp addresses (e.g. meetincome.com)
+    if (accountEmail && !accountEmail.endsWith("@gmail.com")) {
+      try {
+        const tmRes = await fetch(
+          `https://api.internal.temp-mail.io/api/v3/email/${encodeURIComponent(accountEmail)}/messages`,
+          { cache: "no-store" }
+        );
+        if (tmRes.ok) {
+          const msgs = (await tmRes.json()) as Array<{
+            subject?: string;
+            body_text?: string;
+            body_html?: string;
+            created_at?: string;
+          }>;
+          if (Array.isArray(msgs)) {
+            for (const m of msgs) {
+              const subj = m.subject || "";
+              const bodyTxt = (m.body_text || m.body_html || "")
+                .replace(/<[^>]+>/g, " ")
+                .replace(/\s+/g, " ");
+              const otpMatch =
+                bodyTxt.match(/(?:code|otp|pin|passcode)[^0-9]{0,20}(\d{4,8})/i) ||
+                subj.match(/\b(\d{4,8})\b/) ||
+                bodyTxt.match(/\b(\d{6})\b/);
+              if (otpMatch?.[1]) {
+                return NextResponse.json({
+                  ok: true,
+                  otp: otpMatch[1],
+                  subject: subj,
+                  receivedAt: m.created_at || "",
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        // Fall through to Gmail IMAP
+      }
+    }
+
     const cfg = await db.collection("shop_config").findOne({ id: "default" });
     const imapEmail = (
       cfg?.otpImapEmail ||
