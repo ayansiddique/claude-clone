@@ -22,6 +22,9 @@ export type ShopSettings = {
   currency: string;
   paymentDetails: string;
   chatgptLoginVideoUrl?: string;
+  otpImapEmail?: string;
+  otpImapAppPassword?: string;
+  otpEnabled?: boolean;
   products: ShopProduct[];
 };
 

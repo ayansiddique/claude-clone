@@ -80,7 +80,35 @@ export function SubscriptionStoreCard({
   const [orderDoneId, setOrderDoneId] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(35 * 60);
   const [deliveredCreds, setDeliveredCreds] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [fetchedOtp, setFetchedOtp] = useState<string | null>(null);
+  const [otpErr, setOtpErr] = useState<string | null>(null);
   const [orderErr, setOrderErr] = useState<string | null>(null);
+
+  const handleFetchOtp = async () => {
+    if (!orderDoneId || otpLoading) return;
+    setOtpLoading(true);
+    setOtpErr(null);
+    try {
+      const res = await fetch("/api/shop/read-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: orderDoneId }),
+      });
+      const d = (await res.json().catch(() => ({}))) as {
+        otp?: string;
+        error?: string;
+      };
+      if (!res.ok || !d.otp) {
+        throw new Error(d.error || "Could not fetch OTP yet.");
+      }
+      setFetchedOtp(d.otp);
+    } catch (err) {
+      setOtpErr(err instanceof Error ? err.message : "OTP fetch failed.");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!orderDoneId || deliveredCreds) return;
@@ -222,16 +250,34 @@ export function SubscriptionStoreCard({
                   <pre className="whitespace-pre-wrap font-mono text-[11px] text-[#E5E5E5]">
                     {deliveredCreds}
                   </pre>
-                  {settings.chatgptLoginVideoUrl && (
-                    <a
-                      href={settings.chatgptLoginVideoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] text-[#D97757] underline"
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleFetchOtp}
+                      disabled={otpLoading}
+                      className="rounded-lg bg-[#D97757] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
                     >
-                      <ExternalLink className="h-3 w-3" />
-                      Watch Login Guide Video
-                    </a>
+                      {otpLoading ? "Checking Inbox..." : "Get Login OTP"}
+                    </button>
+                    {settings.chatgptLoginVideoUrl && (
+                      <a
+                        href={settings.chatgptLoginVideoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#D97757] underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Watch Login Guide Video
+                      </a>
+                    )}
+                  </div>
+                  {fetchedOtp && (
+                    <div className="rounded-lg bg-emerald-500/20 px-3 py-2 font-mono text-sm font-bold tracking-widest text-emerald-300">
+                      OTP Code: {fetchedOtp}
+                    </div>
+                  )}
+                  {otpErr && (
+                    <p className="text-[11px] text-amber-300">{otpErr}</p>
                   )}
                 </div>
               ) : (

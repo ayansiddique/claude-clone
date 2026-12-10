@@ -634,6 +634,40 @@ export function AdminShopPanel() {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#2A2A2A] bg-[#141414] p-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+                Auto-OTP Gmail Address (for accounts needing login OTP)
+              </label>
+              <input
+                type="email"
+                value={settings.otpImapEmail || ""}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, otpImapEmail: e.target.value }))
+                }
+                placeholder="accounts-otp@gmail.com"
+                className="w-full rounded-lg border border-[#343434] bg-[#121212] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+                Auto-OTP Gmail App Password (16 letters)
+              </label>
+              <input
+                type="password"
+                value={settings.otpImapAppPassword || ""}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    otpImapAppPassword: e.target.value,
+                  }))
+                }
+                placeholder="16-digit Google App Password"
+                className="w-full rounded-lg border border-[#343434] bg-[#121212] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
+              />
+            </div>
+          </div>
+
           <div className="grid max-h-96 grid-cols-1 gap-2.5 overflow-y-auto sm:grid-cols-2">
             {settings.products.map((prod, pIdx) => (
               <div

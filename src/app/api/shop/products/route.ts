@@ -3,7 +3,8 @@ import { getMongoDb } from "@/lib/mongodb";
 import { isAdminRequest } from "@/lib/adminAuth";
 import { DEFAULT_SHOP_SETTINGS, ShopSettings } from "@/lib/shopCatalog";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const admin = isAdminRequest(req);
   try {
     const db = await getMongoDb();
     if (db) {
@@ -16,6 +17,13 @@ export async function GET() {
           paymentDetails:
             doc.paymentDetails || DEFAULT_SHOP_SETTINGS.paymentDetails,
           chatgptLoginVideoUrl: doc.chatgptLoginVideoUrl || "",
+          otpEnabled: Boolean(doc.otpImapEmail && doc.otpImapAppPassword),
+          ...(admin
+            ? {
+                otpImapEmail: doc.otpImapEmail || "",
+                otpImapAppPassword: doc.otpImapAppPassword || "",
+              }
+            : {}),
           products:
             Array.isArray(doc.products) && doc.products.length > 0
               ? doc.products
@@ -49,6 +57,8 @@ export async function POST(req: NextRequest) {
       body.paymentDetails || DEFAULT_SHOP_SETTINGS.paymentDetails
     ).trim(),
     chatgptLoginVideoUrl: (body.chatgptLoginVideoUrl || "").trim(),
+    otpImapEmail: (body.otpImapEmail || "").trim(),
+    otpImapAppPassword: (body.otpImapAppPassword || "").trim(),
     products:
       Array.isArray(body.products) && body.products.length > 0
         ? body.products

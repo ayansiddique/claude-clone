@@ -82,6 +82,31 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Owner command: "/addstock Muse 1B | email | pass | 2fa"
+  if (
+    authorizedOwners.has(clientPhone) &&
+    text.toLowerCase().startsWith("/addstock")
+  ) {
+    const rest = text.replace(/^\/addstock\s+/i, "").trim();
+    const pipeIdx = rest.indexOf("|");
+    if (pipeIdx > 0 && db) {
+      const prodName = rest.slice(0, pipeIdx).trim();
+      const creds = rest.slice(pipeIdx + 1).trim();
+      await db.collection("shop_stock").insertOne({
+        id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        product_id: "",
+        product_name: prodName.slice(0, 80),
+        credentials: creds.slice(0, 1000),
+        status: "available",
+        assigned_order_id: "",
+        created_at: new Date().toISOString(),
+      });
+      return NextResponse.json({
+        reply: `Added to ${prodName} Stock Vault!`,
+      });
+    }
+  }
+
   // Owner command: "/deliver 923001234567 email | pass | 2fa"
   if (
     authorizedOwners.has(clientPhone) &&
