@@ -27,7 +27,7 @@ export type ShopSettings = {
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   shopName: "Advertyx Digital Store",
-  whatsappNumber: "923034581115",
+  whatsappNumber: "923275991628",
   currency: "Rs.",
   paymentDetails: "JazzCash — Name: Ali Ahmed · Number: 03034581115",
   chatgptLoginVideoUrl: "",

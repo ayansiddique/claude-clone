@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     process.env.ADMIN_SESSION_SECRET ||
     "";
   const provided = req.headers.get("x-bridge-secret") || "";
-  if (secret && provided !== secret) {
+  if (!secret || provided !== secret) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     if (doc?.products) {
       settings = {
         shopName: doc.shopName || DEFAULT_SHOP_SETTINGS.shopName,
-        whatsappNumber: doc.whatsappNumber || "923034581115",
+        whatsappNumber: doc.whatsappNumber || "923275991628",
         currency: doc.currency || "Rs.",
         paymentDetails:
           doc.paymentDetails || DEFAULT_SHOP_SETTINGS.paymentDetails,
@@ -64,13 +64,29 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const ownerClean = (settings.whatsappNumber || "923034581115").replace(
+  const ownerClean = (settings.whatsappNumber || "923275991628").replace(
     /[^0-9]/g,
     ""
   );
+  const authorizedOwners = new Set([ownerClean, "923275991628", "923034581115"]);
+
+  // Owner security kill-switch: "/stop" or "/disconnect"
+  if (
+    authorizedOwners.has(clientPhone) &&
+    /^\/(stop|disconnect|panic)\b/i.test(text)
+  ) {
+    return NextResponse.json({
+      disconnectNow: true,
+      reply:
+        "Security Kill-Switch triggered! WhatsApp AI Bridge is disconnecting immediately.",
+    });
+  }
 
   // Owner command: "/deliver 923001234567 email | pass | 2fa"
-  if (clientPhone === ownerClean && text.toLowerCase().startsWith("/deliver")) {
+  if (
+    authorizedOwners.has(clientPhone) &&
+    text.toLowerCase().startsWith("/deliver")
+  ) {
     const parts = text.replace(/^\/deliver\s+/i, "").trim();
     const firstSpace = parts.indexOf(" ");
     if (firstSpace > 0) {
@@ -149,6 +165,7 @@ export async function POST(req: NextRequest) {
   const systemPrompt = `You are ${settings.shopName}'s friendly WhatsApp AI Sales Agent.
 Reply in concise, warm Roman Urdu (or English if client writes in English). Keep replies short and clear for WhatsApp.
 Always mention that clients can also visit our AI Website to browse & order directly: https://claude-clone-liart.vercel.app
+Help & Support WhatsApp: 03275991628
 
 Payment Details:
 ${settings.paymentDetails}

@@ -4,37 +4,101 @@ import makeWASocket, {
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
 import qrcode from "qrcode-terminal";
+import fs from "fs";
 
 const API_URL =
   process.env.CLAUDE_AGENT_URL ||
   "https://claude-clone-liart.vercel.app/api/whatsapp/agent";
 const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
+const SUPPORT_JID = "923275991628@s.whatsapp.net";
+
+if (!BRIDGE_SECRET) {
+  console.error(
+    "ERROR: WHATSAPP_BRIDGE_SECRET env var is required for security before starting."
+  );
+  process.exit(1);
+}
+
+// Per-user rate limiter (anti-spam / anti-abuse)
+const rateMap = new Map();
+let consecutiveErrors = 0;
+
+function isRateLimited(phone) {
+  const now = Date.now();
+  const entry = rateMap.get(phone) || { count: 0, resetAt: now + 60_000 };
+  if (now > entry.resetAt) {
+    rateMap.set(phone, { count: 1, resetAt: now + 60_000 });
+    return false;
+  }
+  entry.count += 1;
+  rateMap.set(phone, entry);
+  return entry.count > 12;
+}
+
+async function emergencyDisconnect(sock, reason) {
+  console.error("SECURITY ALERT — Disconnecting:", reason);
+  try {
+    await sock.sendMessage(SUPPORT_JID, {
+      text: `SECURITY ALERT: WhatsApp AI Bridge auto-disconnected!\nReason: ${reason}\nCheck Linked Devices on your phone.`,
+    });
+  } catch {
+    // ignore if already offline
+  }
+  try {
+    await sock.logout();
+  } catch {
+    // ignore
+  }
+  try {
+    fs.rmSync("./auth_info", { recursive: true, force: true });
+  } catch {
+    // ignore
+  }
+  process.exit(1);
+}
 
 async function startBridge() {
   const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
   const sock = makeWASocket({
     auth: state,
     printQRInTerminal: false,
+    browser: ["Advertyx Claude AI", "Chrome", "1.0.0"],
   });
 
   sock.ev.on("creds.update", saveCreds);
 
-  sock.ev.on("connection.update", (update) => {
+  sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
-      console.log("\nScan this QR Code from WhatsApp -> Linked Devices:\n");
+      console.log(
+        "\nScan this QR Code from WhatsApp -> Settings -> Linked Devices:\n"
+      );
       qrcode.generate(qr, { small: true });
     }
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
-      if (code !== DisconnectReason.loggedOut) {
-        console.log("Reconnecting WhatsApp bridge...");
-        startBridge();
+      if (code === DisconnectReason.loggedOut) {
+        console.log(
+          "Device unlinked/logged out from WhatsApp. Auth session cleared."
+        );
+        fs.rmSync("./auth_info", { recursive: true, force: true });
+        process.exit(0);
       } else {
-        console.log("Logged out. Delete auth_info folder and scan again.");
+        console.log("Connection interrupted. Reconnecting...");
+        startBridge();
       }
     } else if (connection === "open") {
-      console.log("WhatsApp AI Sales Agent Connected!");
+      consecutiveErrors = 0;
+      console.log(
+        'WhatsApp AI Sales Agent Connected! (Shown as "Advertyx Claude AI" in Linked Devices)'
+      );
+      try {
+        await sock.sendMessage(SUPPORT_JID, {
+          text: 'Advertyx Claude AI Agent is now CONNECTED to your WhatsApp.\nSend "/stop" anytime to instantly disconnect & unlink.',
+        });
+      } catch {
+        // ignore startup notice failure
+      }
     }
   });
 
@@ -43,11 +107,19 @@ async function startBridge() {
     for (const msg of messages) {
       if (!msg.message || msg.key.fromMe) continue;
       const remoteJid = msg.key.remoteJid || "";
-      if (remoteJid.endsWith("@g.us") || remoteJid === "status@broadcast") {
+      if (
+        remoteJid.endsWith("@g.us") ||
+        remoteJid.endsWith("@newsletter") ||
+        remoteJid === "status@broadcast"
+      ) {
         continue;
       }
 
       const fromPhone = remoteJid.replace(/@s\.whatsapp\.net$/, "");
+      if (isRateLimited(fromPhone)) {
+        continue;
+      }
+
       const senderName = msg.pushName || "Client";
       const text =
         msg.message.conversation ||
@@ -62,7 +134,7 @@ async function startBridge() {
           const buffer = await downloadMediaMessage(msg, "buffer", {});
           mediaBase64 = Buffer.from(buffer).toString("base64");
         } catch {
-          // ignore media download error
+          // ignore
         }
       }
 
@@ -71,7 +143,7 @@ async function startBridge() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(BRIDGE_SECRET ? { "x-bridge-secret": BRIDGE_SECRET } : {}),
+            "x-bridge-secret": BRIDGE_SECRET,
           },
           body: JSON.stringify({
             from: fromPhone,
@@ -82,7 +154,22 @@ async function startBridge() {
           }),
         });
 
+        if (res.status === 401) {
+          await emergencyDisconnect(sock, "Unauthorized API secret mismatch (401)");
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`Agent API HTTP ${res.status}`);
+        }
+
+        consecutiveErrors = 0;
         const data = await res.json();
+
+        if (data.disconnectNow) {
+          await emergencyDisconnect(sock, "Owner triggered /stop kill-switch");
+          return;
+        }
+
         if (data.reply) {
           await sock.sendMessage(remoteJid, { text: data.reply });
         }
@@ -106,7 +193,15 @@ async function startBridge() {
           });
         }
       } catch (err) {
+        consecutiveErrors += 1;
         console.error("Bridge error:", err);
+        if (consecutiveErrors >= 5) {
+          await emergencyDisconnect(
+            sock,
+            "5+ consecutive API/security errors detected"
+          );
+          return;
+        }
       }
     }
   });
