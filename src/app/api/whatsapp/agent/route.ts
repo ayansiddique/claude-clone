@@ -82,6 +82,32 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Owner command: "/stock" -> list available stock counts
+  if (
+    authorizedOwners.has(clientPhone) &&
+    /^\/stock\b/i.test(text) &&
+    db
+  ) {
+    const items = await db
+      .collection("shop_stock")
+      .find({ status: "available" })
+      .toArray();
+    const counts = new Map<string, number>();
+    for (const it of items) {
+      const name = String(it.product_name || "Other");
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    const summary =
+      counts.size === 0
+        ? "Stock Vault khali hai."
+        : Array.from(counts.entries())
+            .map(([k, v]) => `• ${k}: ${v} available`)
+            .join("\n");
+    return NextResponse.json({
+      reply: `Available Stock:\n${summary}`,
+    });
+  }
+
   // Owner command: "/addstock Muse 1B | email | pass | 2fa"
   if (
     authorizedOwners.has(clientPhone) &&

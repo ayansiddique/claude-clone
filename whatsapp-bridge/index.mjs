@@ -118,7 +118,16 @@ async function startBridge() {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
     for (const msg of messages) {
-      if (!msg.message || msg.key.fromMe) continue;
+      const text =
+        msg.message.conversation ||
+        msg.message.extendedTextMessage?.text ||
+        msg.message.imageMessage?.caption ||
+        "";
+
+      const isOwnerSlashCmd = /^\/(addstock|deliver|stop|disconnect|panic|stock)\b/i.test(
+        text.trim()
+      );
+      if (!msg.message || (msg.key.fromMe && !isOwnerSlashCmd)) continue;
       const remoteJid = msg.key.remoteJid || "";
       if (
         remoteJid.endsWith("@g.us") ||
@@ -132,12 +141,6 @@ async function startBridge() {
       if (isRateLimited(fromPhone)) continue;
 
       const senderName = msg.pushName || "Client";
-      const text =
-        msg.message.conversation ||
-        msg.message.extendedTextMessage?.text ||
-        msg.message.imageMessage?.caption ||
-        "";
-
       const hasImage = Boolean(msg.message.imageMessage);
       let mediaBase64 = "";
       if (hasImage) {
