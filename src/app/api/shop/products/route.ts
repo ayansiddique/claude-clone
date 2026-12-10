@@ -15,6 +15,7 @@ export async function GET() {
           currency: doc.currency || DEFAULT_SHOP_SETTINGS.currency,
           paymentDetails:
             doc.paymentDetails || DEFAULT_SHOP_SETTINGS.paymentDetails,
+          chatgptLoginVideoUrl: doc.chatgptLoginVideoUrl || "",
           products:
             Array.isArray(doc.products) && doc.products.length > 0
               ? doc.products
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
     paymentDetails: (
       body.paymentDetails || DEFAULT_SHOP_SETTINGS.paymentDetails
     ).trim(),
+    chatgptLoginVideoUrl: (body.chatgptLoginVideoUrl || "").trim(),
     products:
       Array.isArray(body.products) && body.products.length > 0
         ? body.products

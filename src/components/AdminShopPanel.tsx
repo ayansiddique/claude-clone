@@ -24,7 +24,16 @@ type OrderRow = {
   paymentScreenshot?: string;
   paymentStatus: "unpaid" | "paid";
   deliveryStatus: "pending" | "delivered";
+  deliveredCredentials?: string;
   createdAt: string;
+};
+
+type StockRow = {
+  id: string;
+  productName: string;
+  credentials: string;
+  status: "available" | "used";
+  assignedOrderId?: string;
 };
 
 type OrderStats = {
@@ -36,8 +45,12 @@ type OrderStats = {
 };
 
 export function AdminShopPanel() {
-  const [tab, setTab] = useState<"orders" | "prices">("orders");
+  const [tab, setTab] = useState<"orders" | "stock" | "prices">("orders");
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [stock, setStock] = useState<StockRow[]>([]);
+  const [newStockProduct, setNewStockProduct] = useState("Prime Video");
+  const [newStockCreds, setNewStockCreds] = useState("");
+  const [deliverDraft, setDeliverDraft] = useState<Record<string, string>>({});
   const [stats, setStats] = useState<OrderStats | null>(null);
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
   const [saving, setSaving] = useState(false);
@@ -45,9 +58,10 @@ export function AdminShopPanel() {
 
   const loadShopData = useCallback(async () => {
     try {
-      const [ordRes, prodRes] = await Promise.all([
+      const [ordRes, prodRes, stockRes] = await Promise.all([
         fetch("/api/shop/orders", { cache: "no-store" }),
         fetch("/api/shop/products", { cache: "no-store" }),
+        fetch("/api/shop/stock", { cache: "no-store" }),
       ]);
       if (ordRes.ok) {
         const od = await ordRes.json();
@@ -57,6 +71,10 @@ export function AdminShopPanel() {
       if (prodRes.ok) {
         const pd = await prodRes.json();
         if (pd?.products) setSettings(pd);
+      }
+      if (stockRes.ok) {
+        const sd = await stockRes.json();
+        setStock(sd.items || []);
       }
     } catch {
       // ignore
@@ -69,12 +87,38 @@ export function AdminShopPanel() {
 
   const handleToggleOrder = async (
     id: string,
-    patch: { deliveryStatus?: "pending" | "delivered"; paymentStatus?: "unpaid" | "paid" }
+    patch: {
+      deliveryStatus?: "pending" | "delivered";
+      paymentStatus?: "unpaid" | "paid";
+      deliveredCredentials?: string;
+    }
   ) => {
     await fetch("/api/shop/orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, ...patch }),
+    });
+    await loadShopData();
+  };
+
+  const handleAddStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStockCreds.trim()) return;
+    await fetch("/api/shop/stock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productName: newStockProduct,
+        credentials: newStockCreds,
+      }),
+    });
+    setNewStockCreds("");
+    await loadShopData();
+  };
+
+  const handleDeleteStock = async (id: string) => {
+    await fetch(`/api/shop/stock?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
     });
     await loadShopData();
   };
@@ -160,6 +204,17 @@ export function AdminShopPanel() {
               }`}
             >
               Orders &amp; Sales ({stats?.totalOrders ?? 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("stock")}
+              className={`rounded-md px-3 py-1 font-medium ${
+                tab === "stock"
+                  ? "bg-[#D97757] text-white"
+                  : "text-[#A0A0A0] hover:text-white"
+              }`}
+            >
+              Account Stock ({stock.filter((s) => s.status === "available").length})
             </button>
             <button
               type="button"
@@ -305,35 +360,53 @@ export function AdminShopPanel() {
                         </span>
                       </td>
                       <td className="py-2.5 text-right whitespace-nowrap">
-                        <div className="inline-flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleToggleOrder(o.id, {
-                                paymentStatus:
-                                  o.paymentStatus === "paid" ? "unpaid" : "paid",
-                              })
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="inline-flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleOrder(o.id, {
+                                  paymentStatus:
+                                    o.paymentStatus === "paid" ? "unpaid" : "paid",
+                                })
+                              }
+                              className="rounded bg-[#2A2A2A] px-2 py-1 text-[11px] text-[#D4D4D8] hover:text-white"
+                            >
+                              {o.paymentStatus === "paid" ? "Unpaid" : "Mark Paid"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleOrder(o.id, {
+                                  deliveryStatus:
+                                    o.deliveryStatus === "delivered"
+                                      ? "pending"
+                                      : "delivered",
+                                  deliveredCredentials:
+                                    deliverDraft[o.id] ?? o.deliveredCredentials ?? "",
+                                })
+                              }
+                              className="rounded bg-[#D97757] px-2 py-1 text-[11px] text-white hover:bg-[#c56849]"
+                            >
+                              {o.deliveryStatus === "delivered"
+                                ? "Update / Undo"
+                                : "Deliver"}
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={
+                              deliverDraft[o.id] ?? o.deliveredCredentials ?? ""
                             }
-                            className="rounded bg-[#2A2A2A] px-2 py-1 text-[11px] text-[#D4D4D8] hover:text-white"
-                          >
-                            {o.paymentStatus === "paid" ? "Unpaid" : "Mark Paid"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleToggleOrder(o.id, {
-                                deliveryStatus:
-                                  o.deliveryStatus === "delivered"
-                                    ? "pending"
-                                    : "delivered",
-                              })
+                            onChange={(e) =>
+                              setDeliverDraft((d) => ({
+                                ...d,
+                                [o.id]: e.target.value,
+                              }))
                             }
-                            className="rounded bg-[#D97757] px-2 py-1 text-[11px] text-white hover:bg-[#c56849]"
-                          >
-                            {o.deliveryStatus === "delivered"
-                              ? "Undo Deliver"
-                              : "Mark Delivered"}
-                          </button>
+                            placeholder="Email | Pass | 2FA / PIN..."
+                            className="w-48 rounded border border-[#343434] bg-[#141414] px-2 py-1 text-[10px] text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                          />
                         </div>
                       </td>
                     </tr>
@@ -342,6 +415,72 @@ export function AdminShopPanel() {
               </table>
             </div>
           )}
+        </div>
+      ) : tab === "stock" ? (
+        <div className="space-y-4">
+          <form onSubmit={handleAddStock} className="space-y-2 rounded-xl border border-[#2A2A2A] bg-[#141414] p-3.5 text-xs">
+            <div className="font-semibold text-[#F5F5F5]">
+              Add Multiple Accounts / Prime Video Profiles to Stock Vault
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                value={newStockProduct}
+                onChange={(e) => setNewStockProduct(e.target.value)}
+                className="rounded-lg border border-[#343434] bg-[#1E1E22] px-3 py-2 text-xs outline-none"
+              >
+                {settings.products.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={newStockCreds}
+                onChange={(e) => setNewStockCreds(e.target.value)}
+                placeholder="Email | Password | 2FA Key / Profile Name & PIN..."
+                className="flex-1 rounded-lg border border-[#343434] bg-[#1E1E22] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-[#D97757] px-4 py-2 font-medium text-white hover:bg-[#c56849]"
+              >
+                Add Account
+              </button>
+            </div>
+          </form>
+
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {stock.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#A0A0A0]">
+                No accounts in stock yet. Add CapCut, Muse AI, Prime Video profiles, ChatGPT, or Grok accounts above.
+              </p>
+            ) : (
+              stock.map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#2A2A2A] bg-[#141414] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-[#D97757]">
+                      {s.productName}:
+                    </span>{" "}
+                    <span className="font-mono text-[11px] text-[#E5E5E5]">
+                      {s.credentials}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteStock(s.id)}
+                    className="shrink-0 rounded bg-[#2A2A2A] px-2 py-1 text-[10px] text-red-400 hover:bg-[#343434]"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
@@ -385,17 +524,35 @@ export function AdminShopPanel() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] text-[#A0A0A0]">
-              Payment Details (JazzCash / EasyPaisa / Bank)
-            </label>
-            <input
-              value={settings.paymentDetails}
-              onChange={(e) =>
-                setSettings((s) => ({ ...s, paymentDetails: e.target.value }))
-              }
-              className="w-full rounded-lg border border-[#343434] bg-[#121212] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+                Payment Details (JazzCash / EasyPaisa / Bank)
+              </label>
+              <input
+                value={settings.paymentDetails}
+                onChange={(e) =>
+                  setSettings((s) => ({ ...s, paymentDetails: e.target.value }))
+                }
+                className="w-full rounded-lg border border-[#343434] bg-[#121212] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+                ChatGPT / Account Login Guide Video URL (sent on delivery)
+              </label>
+              <input
+                value={settings.chatgptLoginVideoUrl || ""}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    chatgptLoginVideoUrl: e.target.value,
+                  }))
+                }
+                placeholder="https://youtube.com/... or Google Drive video link"
+                className="w-full rounded-lg border border-[#343434] bg-[#121212] px-3 py-2 text-xs outline-none focus:border-[#D97757]"
+              />
+            </div>
           </div>
 
           <div className="grid max-h-96 grid-cols-1 gap-2.5 overflow-y-auto sm:grid-cols-2">

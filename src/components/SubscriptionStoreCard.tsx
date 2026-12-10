@@ -78,7 +78,32 @@ export function SubscriptionStoreCard({
   const [screenshotName, setScreenshotName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [orderDoneId, setOrderDoneId] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(35 * 60);
+  const [deliveredCreds, setDeliveredCreds] = useState("");
   const [orderErr, setOrderErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!orderDoneId || deliveredCreds) return;
+    const timer = setInterval(() => {
+      setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    const poll = setInterval(() => {
+      fetch(`/api/shop/orders?orderId=${encodeURIComponent(orderDoneId)}`, {
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.deliveryStatus === "delivered" && d?.deliveredCredentials) {
+            setDeliveredCreds(d.deliveredCredentials);
+          }
+        })
+        .catch(() => {});
+    }, 8000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(poll);
+    };
+  }, [orderDoneId, deliveredCreds]);
 
   useEffect(() => {
     fetch("/api/shop/products", { cache: "no-store" })
@@ -130,6 +155,8 @@ export function SubscriptionStoreCard({
         error?: string;
       };
       if (!res.ok) throw new Error(data.error || "Order failed");
+      setSecondsLeft(35 * 60);
+      setDeliveredCreds("");
       setOrderDoneId(data.orderId || "confirmed");
     } catch (err) {
       setOrderErr(err instanceof Error ? err.message : "Failed to place order");
@@ -282,13 +309,45 @@ export function SubscriptionStoreCard({
 
             {orderDoneId ? (
               <div className="space-y-3 rounded-xl bg-emerald-500/10 p-4 text-emerald-300">
-                <div className="flex items-center gap-1.5 text-sm font-semibold">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Order Placed! ({orderDoneId})
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Order Placed! ({orderDoneId})
+                  </div>
+                  {!deliveredCreds && (
+                    <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-300">
+                      {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:
+                      {String(secondsLeft % 60).padStart(2, "0")}
+                    </span>
+                  )}
                 </div>
-                <p className="text-[11px] text-[#D4D4D8]">
-                  Aapki details aur payment info store ho gayi hain. Neeche button par click karke WhatsApp par receipt bhej dein:
-                </p>
+
+                {deliveredCreds ? (
+                  <div className="space-y-2 rounded-lg border border-emerald-500/40 bg-[#141417] p-3 text-xs text-[#F5F5F5]">
+                    <div className="font-semibold text-emerald-400">
+                      Account Delivered!
+                    </div>
+                    <pre className="whitespace-pre-wrap font-mono text-[11px] text-[#E5E5E5]">
+                      {deliveredCreds}
+                    </pre>
+                    {settings.chatgptLoginVideoUrl && (
+                      <a
+                        href={settings.chatgptLoginVideoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#D97757] underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Watch Login Guide Video
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[#D4D4D8]">
+                    35-minute delivery timer shuru ho gaya hai! Payment verify hote hi aapka Email, Password, 2FA Key / Profile yahin aur aapke WhatsApp par mil jayega.
+                  </p>
+                )}
+
                 <a
                   href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
                     `Assalam o Alaikum! New Order:\nOrder ID: ${orderDoneId}\nProduct: ${orderTarget.product.name} (${orderTarget.variantLabel})\nAmount: ${settings.currency} ${orderTarget.price}\nName: ${clientName}\nAccount Email: ${clientEmailInput || userAccountEmail || "N/A"}\nWhatsApp: ${whatsapp}\nPayment TRX / Note: ${paymentNote || "Screenshot attached"}`
@@ -298,7 +357,7 @@ export function SubscriptionStoreCard({
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-medium text-white hover:bg-emerald-500"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  Send Order &amp; Screenshot on WhatsApp
+                  Send Payment Slip on WhatsApp
                 </a>
               </div>
             ) : (

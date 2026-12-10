@@ -219,10 +219,8 @@ async function fetchGitHubContext(url: string): Promise<string | null> {
         stargazers_count?: number;
       };
       parts.push(
-        `GitHub Repo: ${meta.full_name || `${owner}/${repo}`} | Language: ${
-          meta.language || "N/A"
-        } | Stars: ${meta.stargazers_count ?? 0}\nDescription: ${
-          meta.description || "None"
+        `GitHub Repo: ${meta.full_name || `${owner}/${repo}`} | Language: ${meta.language || "N/A"
+        } | Stars: ${meta.stargazers_count ?? 0}\nDescription: ${meta.description || "None"
         }`
       );
     }
@@ -265,9 +263,8 @@ async function fetchWikiOrArxiv(url: string): Promise<string | null> {
         title?: string;
         extract?: string;
       };
-      return `Wikipedia (${data.title || wikiMatch[2]}):\n${
-        data.extract || ""
-      }`;
+      return `Wikipedia (${data.title || wikiMatch[2]}):\n${data.extract || ""
+        }`;
     }
 
     const arxivMatch = url.match(/arxiv\.org\/(?:abs|pdf)\/([0-9.]+)/i);
@@ -332,7 +329,9 @@ When the user asks for subscriptions, premium accounts, prices, deals, or mentio
 <subscription_store category="all" />
 (You may set category="ai", "streaming", "vpn", "creative", or "all").
 Store facts to share clearly when asked:
-- Payment: JazzCash — Name: Ali Ahmed, Number: 03034581115. Tell the client to click "Order", enter their Name, Claude-Clone Gmail, WhatsApp number, TRX ID, and upload the Payment Screenshot (SS).
+- Payment: JazzCash — Name: Ali Ahmed, Number: 03034581115. Tell the client to click "Order", enter their Name, Claude-Clone Gmail, WhatsApp number, TRX ID, and upload the Payment Screenshot (SS). After submitting, they get a 35-minute delivery timer.
+- ChatGPT Plus: 1 Month Non-Warranty Rs.1,500 | 1 Month (20 Days Warranty) Rs.3,200 (delivered with Email, Password, 2FA key + login guide video).
+- Grok AI: 1 Month Non-Warranty ready-made account. Rules: Password change allowed ONLY; do NOT change email or username; do NOT modify linked login methods.
 - Prime Video (1M-6M): 1M Rs.150, 2M Rs.280, 3M Rs.400, 4M Rs.580, 5M Rs.750, 6M Rs.900 (Private profile: Email, Password, Profile Name & PIN delivered after payment).
 - Spotify 3 Months: Rs.550 (Ready-made account format delivered after payment).
 Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
@@ -457,26 +456,26 @@ async function handleGeminiStream(params: {
 
   const tools = webSearch
     ? [
-        {
-          functionDeclarations: [
-            {
-              name: "web_search",
-              description:
-                "Search the live web using DuckDuckGo for current news, facts, documentation, prices, or recent events.",
-              parameters: {
-                type: "OBJECT",
-                properties: {
-                  query: {
-                    type: "STRING",
-                    description: "The search query to look up on the web.",
-                  },
+      {
+        functionDeclarations: [
+          {
+            name: "web_search",
+            description:
+              "Search the live web using DuckDuckGo for current news, facts, documentation, prices, or recent events.",
+            parameters: {
+              type: "OBJECT",
+              properties: {
+                query: {
+                  type: "STRING",
+                  description: "The search query to look up on the web.",
                 },
-                required: ["query"],
               },
+              required: ["query"],
             },
-          ],
-        },
-      ]
+          },
+        ],
+      },
+    ]
     : undefined;
 
   let collectedSources: WebSource[] = [];
@@ -847,22 +846,22 @@ export async function POST(req: NextRequest) {
 
           const tools: Anthropic.Tool[] = webSearch
             ? [
-                {
-                  name: "web_search",
-                  description:
-                    "Search the live web using DuckDuckGo for current news, facts, documentation, prices, or recent events.",
-                  input_schema: {
-                    type: "object" as const,
-                    properties: {
-                      query: {
-                        type: "string",
-                        description: "The search query to look up on the web.",
-                      },
+              {
+                name: "web_search",
+                description:
+                  "Search the live web using DuckDuckGo for current news, facts, documentation, prices, or recent events.",
+                input_schema: {
+                  type: "object" as const,
+                  properties: {
+                    query: {
+                      type: "string",
+                      description: "The search query to look up on the web.",
                     },
-                    required: ["query"],
                   },
+                  required: ["query"],
                 },
-              ]
+              },
+            ]
             : [];
 
           let currentMessages = [...anthropicMessages];

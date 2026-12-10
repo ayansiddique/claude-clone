@@ -4,6 +4,25 @@ import { isAdminRequest } from "@/lib/adminAuth";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export async function GET(req: NextRequest) {
+  const orderId = req.nextUrl.searchParams.get("orderId")?.trim();
+  if (orderId) {
+    const db = await getMongoDb();
+    if (!db) {
+      return NextResponse.json({ error: "DB unavailable" }, { status: 500 });
+    }
+    const o = await db.collection("shop_orders").findOne({ id: orderId });
+    if (!o) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+    return NextResponse.json({
+      id: String(o.id),
+      deliveryStatus: String(o.delivery_status || "pending"),
+      paymentStatus: String(o.payment_status || "unpaid"),
+      deliveredCredentials: String(o.delivered_credentials || ""),
+      createdAt: String(o.created_at || ""),
+    });
+  }
+
   if (!isAdminRequest(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -52,6 +71,7 @@ export async function GET(req: NextRequest) {
       paymentScreenshot: String(o.payment_screenshot || ""),
       paymentStatus,
       deliveryStatus,
+      deliveredCredentials: String(o.delivered_credentials || ""),
       createdAt: String(o.created_at || ""),
     };
   });
@@ -148,6 +168,7 @@ export async function PATCH(req: NextRequest) {
     id?: string;
     deliveryStatus?: "pending" | "delivered";
     paymentStatus?: "unpaid" | "paid";
+    deliveredCredentials?: string;
   };
 
   if (!body.id) {
@@ -159,6 +180,9 @@ export async function PATCH(req: NextRequest) {
   };
   if (body.deliveryStatus) updates.delivery_status = body.deliveryStatus;
   if (body.paymentStatus) updates.payment_status = body.paymentStatus;
+  if (typeof body.deliveredCredentials === "string") {
+    updates.delivered_credentials = body.deliveredCredentials.slice(0, 1000);
+  }
 
   await db
     .collection("shop_orders")

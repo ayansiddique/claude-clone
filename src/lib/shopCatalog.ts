@@ -21,6 +21,7 @@ export type ShopSettings = {
   whatsappNumber: string;
   currency: string;
   paymentDetails: string;
+  chatgptLoginVideoUrl?: string;
   products: ShopProduct[];
 };
 
@@ -29,19 +30,21 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   whatsappNumber: "923034581115",
   currency: "Rs.",
   paymentDetails: "JazzCash — Name: Ali Ahmed · Number: 03034581115",
+  chatgptLoginVideoUrl: "",
   products: [
     // AI Tools
     {
       id: "chatgpt",
       name: "ChatGPT Plus",
       category: "ai",
-      badge: "Popular",
-      description: "GPT-4o, DALL-E, voice & file analysis access.",
-      warranty: "Full month replacement warranty",
+      badge: "2 Plans",
+      description:
+        "GPT-4o, DALL-E, voice & file analysis. Choose 1 Month Non-Warranty or 20 Days Warranty.",
+      warranty: "Non-Warranty (1500) / 20D Warranty (3200)",
       inStock: true,
       variants: [
-        { label: "1 Month Shared", price: 1500 },
-        { label: "1 Month Private", price: 4800 },
+        { label: "1 Month Non-Warranty", price: 1500 },
+        { label: "1 Month (20 Days Warranty)", price: 3200 },
       ],
     },
     {
@@ -74,10 +77,12 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
       id: "grok-ai",
       name: "Grok AI",
       category: "ai",
-      description: "xAI Grok Premium real-time X intelligence & image gen.",
-      warranty: "Full month warranty",
+      badge: "Ready-Made",
+      description:
+        "1 Month Non-Warranty ready-made account. Rules: Password change allowed ONLY; email & username change NOT allowed; do NOT modify linked login methods.",
+      warranty: "1 Month Non-Warranty (Pass change allowed)",
       inStock: true,
-      variants: [{ label: "1 Month", price: 2200 }],
+      variants: [{ label: "1 Month Non-Warranty", price: 2200 }],
     },
     {
       id: "muse-tokens",
