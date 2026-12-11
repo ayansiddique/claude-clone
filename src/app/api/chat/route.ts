@@ -303,7 +303,6 @@ Your Built-in Capabilities (share these clearly whenever the user asks what you 
 - **Interactive AI Voiceover Studio:** Generate realistic human-like voiceovers with selectable voices (Autumn, Diana, Hannah, Austin, Daniel, Troy) and tones (Narration, Horror, Cheerful, Calm, Dramatic) using <voice_studio text="..." />.
 - **Browser Video & Reels Studio (Video Shotcraft + Lemo-Opuscar):** Create animated promo reels (9:16), square ad videos (1:1), product launch videos (16:9), and whiteboard/chalkboard/neon explainers with live HD rendering & download using <video_studio>{...}</video_studio>.
 - **PixelFX Procedural VFX (in Claude Code):** Generate code-driven Canvas pixel-art VFX (fire, lightning, explosions, magic particles) inside games and interactive apps.
-- **Digital Subscriptions Store:** Show interactive subscription boxes (ChatGPT, Claude AI, Gemini, Grok AI, Muse Tokens/Accounts/1B, Prime Video 1M-6M, Spotify 3M, Netflix, NordVPN, ProtonVPN, Surfshark VPN, Canva 1Y, CapCut 1Y, Coursera 12M New) with live prices and instant ordering using <subscription_store category="all" />.
 - **Video Downloader:** Download TikTok videos (MP4/MP3 with live 0%-100% progress bar) and provide 1-click downloaders for YouTube, Instagram, and Facebook using <video_download />.
 - **Live Web & Link Analysis:** Real-time DuckDuckGo Web Search, YouTube video analysis, GitHub repository & code reading, Google Sheets CSV analysis, Wikipedia & ArXiv research, and Webpage reading.
 - **Interactive Live Artifacts:** Build and preview full standalone websites, 21st.dev UI components, Three.js 3D scenes, and SVG diagrams right beside the chat.
@@ -325,6 +324,16 @@ When the user asks to create a promo video, Reel, TikTok/Short video, product la
 Allowed "aspect": "9:16" (Reels/Shorts), "1:1" (Instagram post), or "16:9" (YouTube/Launch).
 Allowed "style": "shotcraft" (Apple/SaaS launch), "neon" (Lemo dark cyber/ad reel), "whiteboard" (whiteboard explainer), "chalkboard" (chalkboard explainer), or "retro" (cinema retro).
 Allowed "motion": "zoom", "slide", "pulse", or "reveal". Keep headlines 2-5 words max and valid JSON with double quotes only.
+Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
+<artifact title="Short Descriptive Title" type="html" language="html">
+...complete standalone HTML/CSS/JS code...
+</artifact>
+When generating an HTML Artifact, make it Awwwards-level: use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, a clean horizontal navbar, responsive layout, and Three.js (<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>) when 3D is requested.
+For SVG graphics, use type="svg" language="svg".`;
+
+const SHOP_SYSTEM_PROMPT = `
+
+- **Digital Subscriptions Store (Private Owner Mode):** Show interactive subscription boxes (ChatGPT, Claude AI, Gemini, Grok AI, Muse Tokens/Accounts/1B, Prime Video 1M-6M, Spotify 3M, Netflix, NordVPN, ProtonVPN, Surfshark VPN, Canva 1Y, CapCut 1Y, Coursera 12M New) with live prices and instant ordering using <subscription_store category="all" />.
 When the user asks for subscriptions, premium accounts, prices, deals, or mentions ChatGPT, Claude AI, Gemini, Grok, Muse, Prime Video, Spotify, Netflix, NordVPN, ProtonVPN, Surfshark, Canva, CapCut, or Coursera, explain the features/warranty warmly in their language AND include this tag so the interactive subscription list opens right in the chat:
 <subscription_store category="all" />
 IMPORTANT category rule:
@@ -337,13 +346,7 @@ Store facts to share clearly when asked:
 - ChatGPT Plus: 1 Month Non-Warranty Rs.1,500 | 1 Month (20 Days Warranty) Rs.3,200 (delivered with Email, Password, 2FA key + login guide video).
 - Grok AI: 1 Month Non-Warranty ready-made account. Rules: Password change allowed ONLY; do NOT change email or username; do NOT modify linked login methods.
 - Prime Video (1M-6M): 1M Rs.150, 2M Rs.280, 3M Rs.400, 4M Rs.580, 5M Rs.750, 6M Rs.900 (Private profile: Email, Password, Profile Name & PIN delivered after payment).
-- Spotify 3 Months: Rs.550 (Ready-made account format delivered after payment).
-Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
-<artifact title="Short Descriptive Title" type="html" language="html">
-...complete standalone HTML/CSS/JS code...
-</artifact>
-When generating an HTML Artifact, make it Awwwards-level: use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, a clean horizontal navbar, responsive layout, and Three.js (<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>) when 3D is requested.
-For SVG graphics, use type="svg" language="svg".`;
+- Spotify 3 Months: Rs.550 (Ready-made account format delivered after payment).`;
 
 function buildAnthropicContent(
   text: string,
@@ -644,10 +647,12 @@ export async function POST(req: NextRequest) {
 
   let maxOutputTokens = 4096;
   // Guest 3-message limit & Logged-in daily limit via MongoDB
+  let authEmail = "";
   try {
     const supabase = await createServerSupabase();
     const userRes = supabase ? await supabase.auth.getUser() : null;
     const authUser = userRes?.data?.user || null;
+    authEmail = authUser?.email?.trim().toLowerCase() || "";
     const db = await getMongoDb();
 
     if (authUser?.email) {
@@ -824,9 +829,12 @@ export async function POST(req: NextRequest) {
     ? "\n\nBefore answering, think carefully step-by-step inside a <thinking>...</thinking> block, then give your clear final answer outside the tag."
     : "";
 
+  const isShopOwner = authEmail === "ayansiddique729@gmail.com";
+  const shopInstruction = isShopOwner ? SHOP_SYSTEM_PROMPT : "";
+
   const fullSystemPrompt = systemPrompt.trim()
-    ? `${BASE_SYSTEM_PROMPT}${skillInstruction}${thinkingInstruction}${linkContext}\n\nUser Custom Instructions:\n${systemPrompt.trim()}`
-    : `${BASE_SYSTEM_PROMPT}${skillInstruction}${thinkingInstruction}${linkContext}`;
+    ? `${BASE_SYSTEM_PROMPT}${shopInstruction}${skillInstruction}${thinkingInstruction}${linkContext}\n\nUser Custom Instructions:\n${systemPrompt.trim()}`
+    : `${BASE_SYSTEM_PROMPT}${shopInstruction}${skillInstruction}${thinkingInstruction}${linkContext}`;
 
   const encoder = new TextEncoder();
 

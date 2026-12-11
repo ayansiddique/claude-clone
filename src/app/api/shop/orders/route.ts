@@ -99,10 +99,13 @@ export async function POST(req: NextRequest) {
     const supabase = await createServerSupabase();
     if (supabase) {
       const { data } = await supabase.auth.getUser();
-      authEmail = data?.user?.email || "";
+      authEmail = (data?.user?.email || "").trim().toLowerCase();
     }
   } catch {
     // ignore
+  }
+  if (!isAdminRequest(req) && authEmail !== "ayansiddique729@gmail.com") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const body = (await req.json()) as {

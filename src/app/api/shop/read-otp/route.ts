@@ -1,9 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import { getMongoDb } from "@/lib/mongodb";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { isAdminRequest } from "@/lib/adminAuth";
 
 export async function POST(req: NextRequest) {
   try {
+    let authEmail = "";
+    try {
+      const supabase = await createServerSupabase();
+      if (supabase) {
+        const { data } = await supabase.auth.getUser();
+        authEmail = (data?.user?.email || "").trim().toLowerCase();
+      }
+    } catch {
+      // ignore
+    }
+    if (!isAdminRequest(req) && authEmail !== "ayansiddique729@gmail.com") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const body = (await req.json()) as { orderId?: string };
     const orderId = (body.orderId || "").trim();
     if (!orderId) {

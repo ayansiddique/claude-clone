@@ -56,6 +56,7 @@ export function SubscriptionStoreCard({
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
   const [stockCounts, setStockCounts] = useState<Record<string, number>>({});
   const [userAccountEmail, setUserAccountEmail] = useState("");
+  const [authorized, setAuthorized] = useState(false);
   const [category, setCategory] = useState<"all" | ShopCategory>(
     initialCategory === "ai" ||
       initialCategory === "muse" ||
@@ -148,13 +149,17 @@ export function SubscriptionStoreCard({
     fetch("/api/usage", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((u) => {
-        if (u?.email) {
+        const em = String(u?.email || "").trim().toLowerCase();
+        if (em === "ayansiddique729@gmail.com") {
+          setAuthorized(true);
           setUserAccountEmail(u.email);
           setClientEmailInput(u.email);
         }
       })
       .catch(() => {});
   }, []);
+
+  if (!authorized) return null;
 
   const visibleProducts = settings.products.filter(
     (p) => (category === "all" || p.category === category) && p.inStock !== false
