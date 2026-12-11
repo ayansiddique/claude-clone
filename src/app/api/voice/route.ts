@@ -14,6 +14,51 @@ function getGroqKeys(): string[] {
     .filter(Boolean);
 }
 
+function getGeminiKeys(): string[] {
+  const list = (process.env.GEMINI_API_KEYS || "")
+    .split(",")
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const single = process.env.GEMINI_API_KEY?.trim();
+  if (single && !list.includes(single)) list.unshift(single);
+  return list;
+}
+
+const GEMINI_VOICE_MAP: Record<string, string> = {
+  zephyr: "Zephyr",
+  puck: "Puck",
+  charon: "Charon",
+  kore: "Kore",
+  fenrir: "Fenrir",
+  aoede: "Aoede",
+  leda: "Leda",
+  orus: "Orus",
+  // Legacy Groq voice fallbacks
+  autumn: "Aoede",
+  diana: "Zephyr",
+  hannah: "Leda",
+  austin: "Puck",
+  daniel: "Charon",
+  troy: "Fenrir",
+};
+
+const GROQ_VOICE_MAP: Record<string, string> = {
+  zephyr: "diana",
+  puck: "austin",
+  charon: "daniel",
+  kore: "hannah",
+  fenrir: "troy",
+  aoede: "autumn",
+  leda: "hannah",
+  orus: "daniel",
+  autumn: "autumn",
+  diana: "diana",
+  hannah: "hannah",
+  austin: "austin",
+  daniel: "daniel",
+  troy: "troy",
+};
+
 const TONE_PREFIX: Record<string, string> = {
   narration: "",
   horror: "[whisper] ",
@@ -21,6 +66,42 @@ const TONE_PREFIX: Record<string, string> = {
   calm: "[gentle] ",
   dramatic: "[dramatic] ",
 };
+
+const TONE_DIRECTOR: Record<string, string> = {
+  narration: "clear, engaging documentary narrator",
+  horror: "eerie, suspenseful, low-voiced horror storyteller",
+  cheerful: "energetic, upbeat YouTube creator",
+  calm: "warm, calm, soothing podcast host",
+  dramatic: "bold, cinematic movie trailer narrator",
+};
+
+const LANG_DIRECTOR: Record<string, string> = {
+  auto: "",
+  en: " in natural English",
+  ur: " in natural Urdu",
+  hi: " in natural Hindi",
+  ar: " in natural Arabic",
+};
+
+function wrapPcmAsWav(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSample = 16): Buffer {
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
 
 async function checkVoiceQuota(req: NextRequest) {
   const today = new Date().toISOString().slice(0, 10);
@@ -104,8 +185,9 @@ async function recordVoiceUsage(usageKey: string, today: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const geminiKeys = getGeminiKeys();
   const groqKeys = getGroqKeys();
-  if (groqKeys.length === 0) {
+  if (geminiKeys.length === 0 && groqKeys.length === 0) {
     return NextResponse.json(
       { error: "Voice service is not configured yet." },
       { status: 500 }
@@ -117,19 +199,14 @@ export async function POST(req: NextRequest) {
       text?: string;
       voice?: string;
       tone?: string;
+      language?: string;
     };
     const rawText = (body.text || "").trim();
-    const rawVoice = (body.voice || "autumn").trim().toLowerCase();
-    const VALID_VOICES = new Set([
-      "autumn",
-      "diana",
-      "hannah",
-      "austin",
-      "daniel",
-      "troy",
-    ]);
-    const voice = VALID_VOICES.has(rawVoice) ? rawVoice : "autumn";
+    const rawVoice = (body.voice || "zephyr").trim().toLowerCase();
+    const geminiVoice = GEMINI_VOICE_MAP[rawVoice] || "Zephyr";
+    const groqVoice = GROQ_VOICE_MAP[rawVoice] || "diana";
     const tone = (body.tone || "narration").trim().toLowerCase();
+    const language = (body.language || "auto").trim().toLowerCase();
 
     if (!rawText) {
       return NextResponse.json(
@@ -150,6 +227,79 @@ export async function POST(req: NextRequest) {
     }
 
     const clippedText = rawText.slice(0, quota.maxChars);
+
+    // 1. Primary Engine: Google AI Studio Native TTS (gemini-2.5-flash-preview-tts)
+    const toneStyle = TONE_DIRECTOR[tone] || TONE_DIRECTOR.narration;
+    const langStyle = LANG_DIRECTOR[language] || "";
+    const directorPrompt = `Speak the following script as a ${toneStyle}${langStyle}. Deliver only the spoken words naturally without extra commentary:\n\n${clippedText}`;
+
+    for (const key of geminiKeys) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: directorPrompt }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: geminiVoice,
+                    },
+                  },
+                },
+              },
+            }),
+          }
+        );
+
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{
+              content?: {
+                parts?: Array<{
+                  inlineData?: { mimeType?: string; data?: string };
+                }>;
+              };
+            }>;
+          };
+          const inline = data.candidates?.[0]?.content?.parts?.find(
+            (p) => p.inlineData?.data
+          )?.inlineData;
+
+          if (inline?.data) {
+            const rawBuf = Buffer.from(inline.data, "base64");
+            const mime = (inline.mimeType || "").toLowerCase();
+            const rateMatch = mime.match(/rate=(\d+)/);
+            const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+            const outBuf =
+              mime.includes("wav") || mime.includes("mpeg") || mime.includes("mp3")
+                ? rawBuf
+                : wrapPcmAsWav(rawBuf, sampleRate);
+            const outMime = mime.includes("mp3") || mime.includes("mpeg") ? "audio/mpeg" : "audio/wav";
+            const outExt = outMime === "audio/mpeg" ? "mp3" : "wav";
+
+            await recordVoiceUsage(quota.usageKey, quota.today);
+            return new NextResponse(new Uint8Array(outBuf), {
+              status: 200,
+              headers: {
+                "Content-Type": outMime,
+                "Content-Disposition": `attachment; filename="claude-ai-studio-${geminiVoice.toLowerCase()}.${outExt}"`,
+                "X-Voice-Engine": "gemini-tts",
+                "X-Voice-Remaining": String(Math.max(0, quota.limit - quota.used - 1)),
+              },
+            });
+          }
+        }
+      } catch {
+        // Try next Gemini key or fall back to Groq
+      }
+    }
+
+    // 2. Fallback Engine: Groq Orpheus (English)
     const prefix = TONE_PREFIX[tone] || "";
     const finalInput = `${prefix}${clippedText}`;
 
@@ -164,7 +314,7 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           model: "canopylabs/orpheus-v1-english",
           input: finalInput,
-          voice,
+          voice: groqVoice,
           response_format: "wav",
         }),
       });
@@ -176,7 +326,8 @@ export async function POST(req: NextRequest) {
           status: 200,
           headers: {
             "Content-Type": "audio/wav",
-            "Content-Disposition": `attachment; filename="claude-voice-${voice}.wav"`,
+            "Content-Disposition": `attachment; filename="claude-voice-${groqVoice}.wav"`,
+            "X-Voice-Engine": "groq-orpheus",
             "X-Voice-Remaining": String(
               Math.max(0, quota.limit - quota.used - 1)
             ),

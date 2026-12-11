@@ -530,17 +530,27 @@ function VideoDownloaderCard({ url }: { url: string }) {
 }
 
 const VOICE_OPTIONS = [
-  { id: "autumn", label: "Autumn (Female · Warm)" },
-  { id: "diana", label: "Diana (Female · Clear)" },
-  { id: "hannah", label: "Hannah (Female · Storyteller)" },
-  { id: "austin", label: "Austin (Male · Crisp)" },
-  { id: "daniel", label: "Daniel (Male · Deep Narrator)" },
-  { id: "troy", label: "Troy (Male · Dramatic)" },
+  { id: "zephyr", label: "Zephyr (Bright · Clear)" },
+  { id: "puck", label: "Puck (Upbeat · Energetic)" },
+  { id: "charon", label: "Charon (Deep · Informative)" },
+  { id: "kore", label: "Kore (Firm · Confident)" },
+  { id: "fenrir", label: "Fenrir (Bold · Trailer)" },
+  { id: "aoede", label: "Aoede (Warm · Natural)" },
+  { id: "leda", label: "Leda (Friendly · Youthful)" },
+  { id: "orus", label: "Orus (Calm · Authoritative)" },
+];
+
+const LANGUAGE_OPTIONS = [
+  { id: "auto", label: "Auto-Detect (Any Language)" },
+  { id: "ur", label: "Urdu / Roman Urdu" },
+  { id: "hi", label: "Hindi" },
+  { id: "en", label: "English" },
+  { id: "ar", label: "Arabic" },
 ];
 
 const TONE_OPTIONS = [
   { id: "narration", label: "Narration / Documentary" },
-  { id: "horror", label: "Horror / Whisper" },
+  { id: "horror", label: "Horror / Suspense" },
   { id: "cheerful", label: "Energetic / YouTube" },
   { id: "calm", label: "Calm Storyteller" },
   { id: "dramatic", label: "Dramatic / Cinema" },
@@ -548,8 +558,9 @@ const TONE_OPTIONS = [
 
 function VoiceStudioCard({ initialText }: { initialText: string }) {
   const [scriptText, setScriptText] = useState(initialText);
-  const [voice, setVoice] = useState("autumn");
+  const [voice, setVoice] = useState("zephyr");
   const [tone, setTone] = useState("narration");
+  const [language, setLanguage] = useState("auto");
   const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -593,7 +604,7 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
       const res = await fetch("/api/voice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: scriptText, voice, tone }),
+        body: JSON.stringify({ text: scriptText, voice, tone, language }),
       });
 
       if (!res.ok) {
@@ -630,7 +641,7 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
               AI Voiceover Studio
             </div>
             <div className="text-[11px] text-[#A0A0A0]">
-              Choose voice &amp; tone before generating
+              Google AI Studio Native Voice (Gemini TTS)
             </div>
           </div>
         </div>
@@ -639,7 +650,7 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
         </span>
       </div>
 
-      <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className="mb-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         <div>
           <label className="mb-1 block text-[11px] text-[#A0A0A0]">
             Select Voice
@@ -652,6 +663,23 @@ function VoiceStudioCard({ initialText }: { initialText: string }) {
             {VOICE_OPTIONS.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-[11px] text-[#A0A0A0]">
+            Language
+          </label>
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className="w-full rounded-lg border border-[#343434] bg-[#171717] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+          >
+            {LANGUAGE_OPTIONS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
               </option>
             ))}
           </select>
