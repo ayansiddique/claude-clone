@@ -8,6 +8,7 @@ import { ArtifactItem } from "@/lib/types";
 import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Mic, Sparkles } from "lucide-react";
 import { VideoStudioCard } from "./VideoStudioCard";
 import { SubscriptionStoreCard } from "./SubscriptionStoreCard";
+import { FlowStudioCard } from "./FlowStudioCard";
 
 type Props = {
   content: string;
@@ -21,6 +22,7 @@ type Segment =
   | { kind: "video_download"; url: string }
   | { kind: "voice_studio"; text: string }
   | { kind: "video_studio"; rawJson: string }
+  | { kind: "flow_studio"; prompt: string; duration: number; aspect: string }
   | { kind: "subscription_store"; category: string }
   | { kind: "artifact"; artifact: ArtifactItem };
 
@@ -52,7 +54,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<flow_studio\s+prompt="([^"]*)"(?:\s+duration="([^"]*)")?(?:\s+aspect="([^"]*)")?\s*\/?>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -92,18 +94,25 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "video_studio",
         rawJson: match[6].trim(),
       });
+    } else if (match[0].toLowerCase().startsWith("<flow_studio")) {
+      segments.push({
+        kind: "flow_studio",
+        prompt: (match[7] || "").trim(),
+        duration: Number(match[8]) || 30,
+        aspect: (match[9] || "9:16").trim(),
+      });
     } else if (match[0].toLowerCase().startsWith("<subscription_store")) {
       segments.push({
         kind: "subscription_store",
-        category: (match[7] || "all").trim().toLowerCase(),
+        category: (match[10] || "all").trim().toLowerCase(),
       });
     } else {
-      const title = match[8] || "Interactive Artifact";
-      const rawType = (match[9] || "html").toLowerCase();
+      const title = match[11] || "Interactive Artifact";
+      const rawType = (match[12] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[10] || type;
-      const body = match[11].trim();
+      const language = match[13] || type;
+      const body = match[14].trim();
 
       segments.push({
         kind: "artifact",
@@ -801,6 +810,16 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "video_studio") {
           return <VideoStudioCard key={i} rawJson={seg.rawJson} />;
+        }
+        if (seg.kind === "flow_studio") {
+          return (
+            <FlowStudioCard
+              key={i}
+              initialPrompt={seg.prompt}
+              initialDuration={seg.duration}
+              initialAspect={seg.aspect}
+            />
+          );
         }
         if (seg.kind === "subscription_store") {
           return <SubscriptionStoreCard key={i} initialCategory={seg.category} />;

@@ -324,6 +324,8 @@ When the user asks to create a promo video, Reel, TikTok/Short video, product la
 Allowed "aspect": "9:16" (Reels/Shorts), "1:1" (Instagram post), or "16:9" (YouTube/Launch).
 Allowed "style": "shotcraft" (Apple/SaaS launch), "neon" (Lemo dark cyber/ad reel), "whiteboard" (whiteboard explainer), "chalkboard" (chalkboard explainer), or "retro" (cinema retro).
 Allowed "motion": "zoom", "slide", "pulse", or "reveal". Keep headlines 2-5 words max and valid JSON with double quotes only.
+When the user asks to generate a real AI video / cinematic video using Google Flow or Veo (e.g. "flow se video banao", "30 second ki AI video generate karo", "10s clip banao"), output this exact tag so the interactive Google Flow AI Video Studio (10s Scene Splitter + Auto Stitcher) opens right in the chat:
+<flow_studio prompt="Detailed cinematic English prompt" duration="30" aspect="9:16" />
 Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
 <artifact title="Short Descriptive Title" type="html" language="html">
 ...complete standalone HTML/CSS/JS code...

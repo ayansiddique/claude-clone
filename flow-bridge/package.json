@@ -1,0 +1,12 @@
+{
+  "name": "claude-flow-bridge",
+  "version": "1.0.0",
+  "description": "Lightweight Render/Koyeb/PC worker for Google Flow 10s scene generation and Hugging Face Dataset upload",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminShopPanel } from "@/components/AdminShopPanel";
+import { AdminFlowPoolPanel } from "@/components/AdminFlowPoolPanel";
 import {
   Activity,
   Clock,
@@ -640,6 +641,9 @@ export default function AdminConsolePage() {
 
         {/* Subscription Shop, Prices & Sales Sheet */}
         <AdminShopPanel />
+
+        {/* Flow AI Video Pool (100 Accounts, Render Workers, HF Storage) */}
+        <AdminFlowPoolPanel />
       </main>
     </div>
   );
