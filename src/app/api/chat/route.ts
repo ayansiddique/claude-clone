@@ -324,11 +324,17 @@ When the user asks to create a promo video, Reel, TikTok/Short video, product la
 Allowed "aspect": "9:16" (Reels/Shorts), "1:1" (Instagram post), or "16:9" (YouTube/Launch).
 Allowed "style": "shotcraft" (Apple/SaaS launch), "neon" (Lemo dark cyber/ad reel), "whiteboard" (whiteboard explainer), "chalkboard" (chalkboard explainer), or "retro" (cinema retro).
 Allowed "motion": "zoom", "slide", "pulse", or "reveal". Keep headlines 2-5 words max and valid JSON with double quotes only.
-Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram, wrap the complete standalone code inside an artifact tag:
+Only when the user explicitly asks to build a website, landing page, 3D experience, web app, UI component, or SVG diagram:
+1. FIRST write a short, friendly summary (matching the user's language) listing the sections and interactive features you built or updated — NEVER output <artifact> without explaining it first.
+2. Wrap the complete standalone code inside:
 <artifact title="Short Descriptive Title" type="html" language="html">
 ...complete standalone HTML/CSS/JS code...
 </artifact>
-When generating an HTML Artifact, make it Awwwards-level: use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, a clean horizontal navbar, responsive layout, and Three.js (<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>) when 3D is requested.
+3. Awwwards-Level Quality Rules for HTML Artifacts:
+- Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (e.g. Plus Jakarta Sans / Space Grotesk / Playfair Display), and Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()).
+- Build a COMPLETE visible website inside <body>: sticky glassmorphism navbar, dramatic hero section with real interactive visuals/canvas, bento feature cards or filterable gallery, working modals/forms/cart with JavaScript state & toast feedback, and a full multi-column footer. Never leave empty containers or broken <img> tags (use rich CSS/SVG/Canvas art or verified Three.js scenes).
+- When 3D / WebGL is requested: include Three.js (<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>) AND OrbitControls (<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>) with rich lighting, interactive camera/mouse controls, and overlay UI sections.
+- FOLLOW-UP EDITS: If the user asks to modify, fix, or add something to a website you already generated in this conversation, DO NOT discard or redesign from scratch — preserve all existing layout, branding, and working sections, and ONLY apply the requested updates cleanly.
 For SVG graphics, use type="svg" language="svg".`;
 
 const SHOP_SYSTEM_PROMPT = `

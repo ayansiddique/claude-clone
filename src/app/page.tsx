@@ -1045,7 +1045,11 @@ export default function Home() {
             <span>Incognito chat</span>
           </div>
           <button
-            onClick={() => setIncognito(false)}
+            onClick={() => {
+              setIncognito(false);
+              setActiveConversationId(null);
+              setMessages([]);
+            }}
             title="Exit incognito"
             className="rounded-md p-1 text-[#171717] hover:bg-black/10"
           >

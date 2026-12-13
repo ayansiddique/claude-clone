@@ -446,6 +446,32 @@ export function CodeView({
     abortRef.current = controller;
     let inactivityTimer = setTimeout(() => controller.abort(), 90_000);
 
+    let customSkillContext = "";
+    try {
+      const rawSkills = localStorage.getItem("claude_custom_skills");
+      if (rawSkills) {
+        const parsedSkills = JSON.parse(rawSkills) as Array<{
+          name?: string;
+          repoUrl?: string;
+          instructions?: string;
+          enabled?: boolean;
+        }>;
+        const activeCustom = parsedSkills.filter((s) => s.enabled !== false);
+        if (activeCustom.length > 0) {
+          customSkillContext =
+            "\n\nUser Custom Plugins & Repos:\n" +
+            activeCustom
+              .map(
+                (s) =>
+                  `- ${s.name}${s.repoUrl ? ` (Repo: ${s.repoUrl})` : ""}: ${s.instructions || "Apply this skill/repo context."}`
+              )
+              .join("\n");
+        }
+      }
+    } catch {
+      // Ignore invalid localStorage
+    }
+
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -454,7 +480,7 @@ export function CodeView({
         body: JSON.stringify({
           model: selectedModel,
           enabledPlugins,
-          systemPrompt: CODE_ARCHITECT_PROMPT,
+          systemPrompt: CODE_ARCHITECT_PROMPT + customSkillContext,
           messages: [
             ...messages.slice(-4).map((m) => ({
               role: m.role,
