@@ -1,15 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowRight,
   BadgeCheck,
-  GitBranch,
+  ChevronDown,
+  FileUp,
   MoreHorizontal,
+  Plug,
   Plus,
   Search,
-  SlidersHorizontal,
+  Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 
 export type CustomUserSkill = {
@@ -27,18 +31,18 @@ type PluginItem = {
   author: string;
   category: "Tool" | "Skill";
   icon:
-    | "web"
-    | "artifacts"
-    | "youtube"
-    | "vision"
-    | "urdu"
-    | "prompt"
-    | "url"
-    | "data"
-    | "sql"
-    | "seo"
-    | "resume"
-    | "tutor";
+  | "web"
+  | "artifacts"
+  | "youtube"
+  | "vision"
+  | "urdu"
+  | "prompt"
+  | "url"
+  | "data"
+  | "sql"
+  | "seo"
+  | "resume"
+  | "tutor";
 };
 
 export const PLUGINS: PluginItem[] = [
@@ -415,9 +419,15 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"All" | "Tools" | "Skills">("All");
   const [customSkills, setCustomSkills] = useState<CustomUserSkill[]>([]);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<"plugin" | "mcp">("plugin");
+  const [connType, setConnType] = useState<"repo" | "mcp">("repo");
   const [skillName, setSkillName] = useState("");
   const [skillRepo, setSkillRepo] = useState("");
   const [skillPrompt, setSkillPrompt] = useState("");
+  const [trusted, setTrusted] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -438,7 +448,7 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
   };
 
   const handleAddCustomSkill = () => {
-    if (!skillName.trim() || (!skillPrompt.trim() && !skillRepo.trim())) return;
+    if (!skillName.trim() || !trusted) return;
     const item: CustomUserSkill = {
       id: `custom_${Date.now()}`,
       name: skillName.trim(),
@@ -450,6 +460,23 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
     setSkillName("");
     setSkillRepo("");
     setSkillPrompt("");
+    setTrusted(false);
+    setModalOpen(false);
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const content = await file.text();
+    const item: CustomUserSkill = {
+      id: `custom_${Date.now()}`,
+      name: file.name.replace(/\.(md|json|txt)$/i, ""),
+      repoUrl: "",
+      instructions: content.slice(0, 4000),
+      enabled: true,
+    };
+    saveCustomSkills([item, ...customSkills]);
+    e.target.value = "";
   };
 
   const filtered = PLUGINS.filter((p) => {
@@ -503,120 +530,261 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
               <button
                 key={t}
                 onClick={() => setTab(t)}
-                className={`rounded-lg px-3 py-1.5 outline-none transition ${
-                  tab === t
-                    ? "bg-[#3B3B3B] text-[#F5F5F5]"
-                    : "text-[#A0A0A0] hover:bg-[#454545] hover:text-[#F5F5F5]"
-                }`}
+                className={`rounded-lg px-3 py-1.5 outline-none transition ${tab === t
+                  ? "bg-[#3B3B3B] text-[#F5F5F5]"
+                  : "text-[#A0A0A0] hover:bg-[#454545] hover:text-[#F5F5F5]"
+                  }`}
               >
                 {t}
               </button>
             ))}
           </div>
 
-          <button className="rounded-xl p-2 text-[#A0A0A0] outline-none hover:bg-[#454545] hover:text-[#F5F5F5]">
-            <SlidersHorizontal className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Custom User Skills & GitHub Repos */}
-        <div className="mt-6 rounded-2xl border border-[#343434] bg-[#202020] p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-2 text-sm font-medium text-[#F5F5F5]">
-                <GitBranch className="h-4 w-4 text-[#D97757]" />
-                Add Custom Skill or GitHub Repo
-              </h2>
-              <p className="text-[11px] text-[#A0A0A0]">
-                Attach your own skill prompt or GitHub repository URL so Claude uses it automatically in every chat.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <input
-              type="text"
-              value={skillName}
-              onChange={(e) => setSkillName(e.target.value)}
-              placeholder="Skill Name (e.g. My Next.js Design System)"
-              className="rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-            />
-            <input
-              type="text"
-              value={skillRepo}
-              onChange={(e) => setSkillRepo(e.target.value)}
-              placeholder="GitHub Repo URL (optional, e.g. https://github.com/user/repo)"
-              className="rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-            />
-          </div>
-          <textarea
-            rows={2}
-            value={skillPrompt}
-            onChange={(e) => setSkillPrompt(e.target.value)}
-            placeholder="Skill instructions / rules for Claude (e.g. Always use Tailwind dark mode, clean cards, Roman Urdu explanations)..."
-            className="mt-2.5 w-full resize-none rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-          />
-          <div className="mt-2.5 flex justify-end">
+          <div className="relative">
             <button
               type="button"
-              onClick={handleAddCustomSkill}
-              disabled={!skillName.trim() || (!skillPrompt.trim() && !skillRepo.trim())}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97757] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#c56849] disabled:opacity-50"
+              onClick={() => setAddMenuOpen((v) => !v)}
+              className="flex items-center gap-1.5 rounded-full bg-[#F5F5F5] px-4 py-2 text-xs font-semibold text-[#171717] transition hover:bg-white"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Add Skill / Repo
+              Add
+              <ChevronDown className="h-3.5 w-3.5" />
             </button>
-          </div>
 
-          {customSkills.length > 0 && (
-            <div className="mt-4 space-y-2 border-t border-[#343434] pt-3">
-              {customSkills.map((cs) => (
-                <div
-                  key={cs.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#303030] bg-[#171717] px-3 py-2.5 text-xs"
+            {addMenuOpen && (
+              <div className="absolute right-0 top-full z-30 mt-2 w-56 rounded-2xl border border-[#3A3A3A] bg-[#242424] p-1.5 text-xs text-[#F5F5F5] shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalMode("plugin");
+                    setConnType("repo");
+                    setModalOpen(true);
+                    setAddMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#323232]"
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium text-[#F5F5F5]">{cs.name}</div>
-                    {cs.repoUrl && (
-                      <div className="truncate text-[11px] text-[#D97757]">{cs.repoUrl}</div>
-                    )}
-                    {cs.instructions && (
-                      <div className="truncate text-[11px] text-[#A0A0A0]">{cs.instructions}</div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        saveCustomSkills(
-                          customSkills.map((x) =>
-                            x.id === cs.id ? { ...x, enabled: !x.enabled } : x
-                          )
-                        )
-                      }
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                        cs.enabled
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-[#2A2A2A] text-[#A0A0A0]"
-                      }`}
-                    >
-                      {cs.enabled ? "Active" : "Off"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        saveCustomSkills(customSkills.filter((x) => x.id !== cs.id))
-                      }
-                      className="text-red-400 hover:text-red-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                  <Sparkles className="h-4 w-4 text-[#D97757]" />
+                  <span>Create plugin / skill</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#323232]"
+                >
+                  <FileUp className="h-4 w-4 text-[#A0A0A0]" />
+                  <span>Upload skill / plugin file</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalMode("mcp");
+                    setConnType("mcp");
+                    setModalOpen(true);
+                    setAddMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition hover:bg-[#323232]"
+                >
+                  <Plug className="h-4 w-4 text-[#A0A0A0]" />
+                  <span>Add custom MCP / Repo</span>
+                </button>
+              </div>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".md,.json,.txt"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+          </div>
         </div>
+
+        {/* Custom Added Plugins & Repos (compact list when added) */}
+        {customSkills.length > 0 && (
+          <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {customSkills.map((cs) => (
+              <div
+                key={cs.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#343434] bg-[#202020] px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 font-medium text-[#F5F5F5]">
+                    <Plug className="h-3.5 w-3.5 shrink-0 text-[#D97757]" />
+                    <span className="truncate">{cs.name}</span>
+                  </div>
+                  {cs.repoUrl && (
+                    <div className="truncate pl-5 text-[11px] text-[#A0A0A0]">
+                      {cs.repoUrl}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      saveCustomSkills(
+                        customSkills.map((x) =>
+                          x.id === cs.id ? { ...x, enabled: !x.enabled } : x
+                        )
+                      )
+                    }
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                      cs.enabled
+                        ? "bg-emerald-500/15 text-emerald-300"
+                        : "bg-[#2A2A2A] text-[#A0A0A0]"
+                    }`}
+                  >
+                    {cs.enabled ? "Active" : "Off"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      saveCustomSkills(customSkills.filter((x) => x.id !== cs.id))
+                    }
+                    className="text-red-400 hover:text-red-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Modal for Add Custom Plugin / MCP Server / GitHub Repo */}
+        {modalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-lg rounded-2xl border border-[#383838] bg-[#1E1E1E] p-5 text-xs text-[#F5F5F5] shadow-2xl">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-base font-semibold">
+                  {modalMode === "mcp"
+                    ? "Add custom MCP server / Repo"
+                    : "Create custom plugin / skill"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg p-1 text-[#A0A0A0] hover:bg-[#303030] hover:text-[#F5F5F5]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3.5">
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#E5E5E5]">
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={skillName}
+                    onChange={(e) => setSkillName(e.target.value)}
+                    placeholder="Custom Tool"
+                    className="w-full rounded-xl border border-[#3A3A3A] bg-[#141414] px-3 py-2.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#E5E5E5]">
+                    Instructions / Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={skillPrompt}
+                    onChange={(e) => setSkillPrompt(e.target.value)}
+                    placeholder="Explain what this skill or tool does and how Claude should use it..."
+                    className="w-full resize-none rounded-xl border border-[#3A3A3A] bg-[#141414] px-3 py-2.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="font-medium text-[#E5E5E5]">
+                      Connection
+                    </label>
+                    <div className="flex rounded-lg border border-[#383838] bg-[#141414] p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setConnType("repo")}
+                        className={`rounded-md px-2.5 py-1 ${
+                          connType === "repo"
+                            ? "bg-[#303030] text-[#F5F5F5]"
+                            : "text-[#A0A0A0]"
+                        }`}
+                      >
+                        GitHub Repo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConnType("mcp")}
+                        className={`rounded-md px-2.5 py-1 ${
+                          connType === "mcp"
+                            ? "bg-[#303030] text-[#F5F5F5]"
+                            : "text-[#A0A0A0]"
+                        }`}
+                      >
+                        Server URL
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={skillRepo}
+                    onChange={(e) => setSkillRepo(e.target.value)}
+                    placeholder={
+                      connType === "repo"
+                        ? "https://github.com/username/repo"
+                        : "https://example.com/mcp"
+                    }
+                    className="w-full rounded-xl border border-[#3A3A3A] bg-[#141414] px-3 py-2.5 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 rounded-xl border border-[#D97757]/40 bg-[#D97757]/10 px-3 py-2.5 text-[11px] text-[#F3A68C]">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97757]" />
+                  <span>
+                    Custom MCP servers and external repos introduce risk. Only connect sources you trust.
+                  </span>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#343434] bg-[#141414] p-3 text-[11px] text-[#BDBDBD]">
+                  <input
+                    type="checkbox"
+                    checked={trusted}
+                    onChange={(e) => setTrusted(e.target.checked)}
+                    className="mt-0.5 accent-[#D97757]"
+                  />
+                  <span>
+                    <strong className="block text-[#F5F5F5]">
+                      I understand and want to continue
+                    </strong>
+                    Only connect custom skills, repos, or MCP servers that you trust.
+                  </span>
+                </label>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-full border border-[#3A3A3A] px-4 py-2 text-xs font-medium text-[#E5E5E5] hover:bg-[#2A2A2A]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddCustomSkill}
+                  disabled={!skillName.trim() || !trusted}
+                  className="rounded-full bg-[#F5F5F5] px-4 py-2 text-xs font-semibold text-[#171717] transition hover:bg-white disabled:opacity-40"
+                >
+                  Create as a plugin
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Active summary */}
         <div className="mt-7 border-b border-[#343434] pb-5">
@@ -673,11 +841,10 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
                   </div>
 
                   <span
-                    className={`ml-2 shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                      isEnabled
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : "bg-[#303030] text-[#A0A0A0]"
-                    }`}
+                    className={`ml-2 shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-medium ${isEnabled
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-[#303030] text-[#A0A0A0]"
+                      }`}
                   >
                     {isEnabled ? "Active" : "Off"}
                   </span>
