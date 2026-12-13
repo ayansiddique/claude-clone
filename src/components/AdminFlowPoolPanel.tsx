@@ -45,6 +45,10 @@ export function AdminFlowPoolPanel() {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
+  const [accountMode, setAccountMode] = useState<"single" | "bulk">("single");
+  const [singleEmail, setSingleEmail] = useState("");
+  const [singleCookie, setSingleCookie] = useState("");
+  const [singleCredits, setSingleCredits] = useState(50);
   const [bulkText, setBulkText] = useState("");
   const [workerUrl, setWorkerUrl] = useState("");
   const [workerName, setWorkerName] = useState("Render Worker");
@@ -134,32 +138,100 @@ export function AdminFlowPoolPanel() {
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Bulk Add Flow Accounts */}
+        {/* Add Flow Accounts (Single or Bulk 100+) */}
         <div className="rounded-xl border border-[#2C2C2C] bg-[#121212] p-4">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
-            <Upload className="h-3.5 w-3.5 text-[#D97757]" />
-            Bulk Add Flow Accounts (Up to 100+)
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Upload className="h-3.5 w-3.5 text-[#D97757]" />
+              Add Flow Accounts
+            </div>
+            <div className="flex rounded-lg border border-[#343434] bg-[#1B1B1B] p-0.5 text-[10px]">
+              <button
+                type="button"
+                onClick={() => setAccountMode("single")}
+                className={`rounded px-2 py-0.5 ${accountMode === "single" ? "bg-[#D97757] text-white" : "text-[#A0A0A0]"}`}
+              >
+                1 Account
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountMode("bulk")}
+                className={`rounded px-2 py-0.5 ${accountMode === "bulk" ? "bg-[#D97757] text-white" : "text-[#A0A0A0]"}`}
+              >
+                Bulk 100+
+              </button>
+            </div>
           </div>
-          <p className="mb-2 text-[11px] text-[#A0A0A0]">
-            Format per line: <code>email | cookie_or_token | 50</code>
-          </p>
-          <textarea
-            rows={4}
-            value={bulkText}
-            onChange={(e) => setBulkText(e.target.value)}
-            placeholder={"acc1@gmail.com | __Secure-next-auth... | 50\nacc2@gmail.com | __Secure-next-auth... | 50"}
-            className="mb-2 w-full rounded-lg border border-[#343434] bg-[#1B1B1B] p-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              void postAction({ action: "bulk_add_accounts", bulkText }, "Accounts imported!");
-              setBulkText("");
-            }}
-            className="w-full rounded-lg bg-[#D97757] py-2 text-xs font-medium text-white hover:bg-[#c56849]"
-          >
-            Import Accounts
-          </button>
+
+          {accountMode === "single" ? (
+            <>
+              <input
+                type="email"
+                value={singleEmail}
+                onChange={(e) => setSingleEmail(e.target.value)}
+                placeholder="Email (e.g. ahsan098777z@gmail.com)"
+                className="mb-2 w-full rounded-lg border border-[#343434] bg-[#1B1B1B] px-2.5 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+              />
+              <textarea
+                rows={3}
+                value={singleCookie}
+                onChange={(e) => setSingleCookie(e.target.value)}
+                placeholder="Paste Cookie (Header String, JSON, or Netscape format)..."
+                className="mb-2 w-full rounded-lg border border-[#343434] bg-[#1B1B1B] p-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+              />
+              <div className="mb-2 flex items-center gap-2">
+                <label className="text-[11px] text-[#A0A0A0]">Credits:</label>
+                <input
+                  type="number"
+                  value={singleCredits}
+                  onChange={(e) => setSingleCredits(Number(e.target.value) || 50)}
+                  className="w-20 rounded-lg border border-[#343434] bg-[#1B1B1B] px-2 py-1 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void postAction(
+                    {
+                      action: "add_single_account",
+                      email: singleEmail,
+                      cookie: singleCookie,
+                      credits: singleCredits,
+                    },
+                    `Account ${singleEmail} added!`
+                  );
+                  setSingleEmail("");
+                  setSingleCookie("");
+                }}
+                className="w-full rounded-lg bg-[#D97757] py-2 text-xs font-medium text-white hover:bg-[#c56849]"
+              >
+                Add Account
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mb-2 text-[11px] text-[#A0A0A0]">
+                Format per line: <code>email | cookie_or_token | 50</code>
+              </p>
+              <textarea
+                rows={4}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={"acc1@gmail.com | __Secure-next-auth... | 50\nacc2@gmail.com | __Secure-next-auth... | 50"}
+                className="mb-2 w-full rounded-lg border border-[#343434] bg-[#1B1B1B] p-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void postAction({ action: "bulk_add_accounts", bulkText }, "Accounts imported!");
+                  setBulkText("");
+                }}
+                className="w-full rounded-lg bg-[#D97757] py-2 text-xs font-medium text-white hover:bg-[#c56849]"
+              >
+                Import Accounts
+              </button>
+            </>
+          )}
         </div>
 
         {/* Add Render / Koyeb / PC Workers */}

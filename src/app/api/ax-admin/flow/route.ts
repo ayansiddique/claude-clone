@@ -56,6 +56,44 @@ export async function GET(req: NextRequest) {
   });
 }
 
+function normalizeCookieString(raw: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("AIza")) return trimmed;
+
+  // JSON array format from Cookie-Editor
+  if (trimmed.startsWith("[")) {
+    try {
+      const arr = JSON.parse(trimmed) as Array<{ name?: string; value?: string }>;
+      if (Array.isArray(arr)) {
+        const pairs = arr
+          .filter((c) => c && c.name && c.value !== undefined)
+          .map((c) => `${c.name}=${c.value}`);
+        if (pairs.length > 0) return pairs.join("; ");
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  // Netscape HTTP Cookie File format
+  if (trimmed.includes("# Netscape") || /\tTRUE\t|\tFALSE\t/i.test(trimmed)) {
+    const pairs: string[] = [];
+    for (const line of trimmed.split(/\r?\n/)) {
+      const l = line.trim();
+      if (!l || l.startsWith("#")) continue;
+      const cols = line.split("\t");
+      if (cols.length >= 7 && cols[5]) {
+        pairs.push(`${cols[5].trim()}=${(cols[6] || "").trim()}`);
+      }
+    }
+    if (pairs.length > 0) return pairs.join("; ");
+  }
+
+  // Header string (collapse accidental newlines)
+  return trimmed.replace(/[\r\n]+/g, " ").trim();
+}
+
 export async function POST(req: NextRequest) {
   if (!isAdminRequest(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -67,6 +105,8 @@ export async function POST(req: NextRequest) {
 
   const body = (await req.json()) as {
     action?: string;
+    email?: string;
+    cookie?: string;
     bulkText?: string;
     workerUrl?: string;
     workerName?: string;
@@ -77,6 +117,33 @@ export async function POST(req: NextRequest) {
   };
 
   const now = new Date().toISOString();
+
+  if (body.action === "add_single_account") {
+    const email = String(body.email || "").trim();
+    const cookie = normalizeCookieString(String(body.cookie || ""));
+    const credits = Number(body.credits) > 0 ? Number(body.credits) : 50;
+    if (!email || !cookie) {
+      return NextResponse.json(
+        { error: "Email aur Cookie dono zaroori hain" },
+        { status: 400 }
+      );
+    }
+    await db.collection("flow_accounts").updateOne(
+      { email },
+      {
+        $set: {
+          email,
+          cookie,
+          credits,
+          enabled: true,
+          updated_at: now,
+        },
+        $setOnInsert: { created_at: now, total_runs: 0 },
+      },
+      { upsert: true }
+    );
+    return NextResponse.json({ ok: true, email, credits });
+  }
 
   if (body.action === "bulk_add_accounts") {
     const lines = String(body.bulkText || "")
@@ -89,7 +156,7 @@ export async function POST(req: NextRequest) {
       const parts = line.split("|").map((p) => p.trim());
       if (parts.length < 2) continue;
       const email = parts[0];
-      const cookie = parts[1];
+      const cookie = normalizeCookieString(parts[1]);
       const credits = Number(parts[2]) > 0 ? Number(parts[2]) : 50;
       if (!email || !cookie) continue;
 
