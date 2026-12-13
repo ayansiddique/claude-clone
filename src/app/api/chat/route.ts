@@ -43,8 +43,8 @@ async function handleGroqStream(params: {
   ];
 
   const groqModels = [
-    "openai/gpt-oss-120b",
     "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
     "openai/gpt-oss-20b",
   ];
   let res: Response | null = null;
@@ -534,7 +534,10 @@ async function handleGeminiStream(params: {
         if (
           attempt.status !== 503 &&
           attempt.status !== 429 &&
-          attempt.status !== 404
+          attempt.status !== 404 &&
+          attempt.status !== 403 &&
+          attempt.status !== 401 &&
+          attempt.status !== 400
         ) {
           throw new Error(`Gemini API error (${attempt.status}): ${lastErrText}`);
         }
