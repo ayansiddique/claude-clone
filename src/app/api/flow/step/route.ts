@@ -60,11 +60,42 @@ async function uploadToHuggingFaceDataset(
   )}`;
 }
 
+async function resolveFlowBearerToken(cookieOrToken: string): Promise<string> {
+  const clean = cookieOrToken.trim();
+  if (clean.startsWith("ya29.")) return clean;
+  if (clean.toLowerCase().startsWith("bearer ")) return clean.slice(7).trim();
+
+  const sessionRes = await fetch("https://labs.google/fx/api/auth/session", {
+    method: "GET",
+    headers: {
+      Cookie: clean,
+      Accept: "application/json",
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    },
+  });
+
+  if (!sessionRes.ok) {
+    throw new Error(
+      `Flow session exchange failed (${sessionRes.status}). Make sure you exported cookies from labs.google/fx/tools/flow.`
+    );
+  }
+  const sessionData = (await sessionRes.json().catch(() => ({}))) as {
+    access_token?: string;
+  };
+  if (!sessionData.access_token) {
+    throw new Error(
+      "Google Labs session did not return an OAuth access_token. Re-login on labs.google/fx/tools/flow and re-export cookies."
+    );
+  }
+  return sessionData.access_token;
+}
+
 async function startSceneGeneration(
   cookieOrKey: string,
   prompt: string,
   aspect: string
-): Promise<{ engine: "veo" | "flow"; opName: string }> {
+): Promise<{ engine: "veo" | "flow"; opName: string; bearerToken?: string }> {
   const clean = cookieOrKey.trim();
   if (clean.startsWith("AIza")) {
     const res = await fetch(
@@ -92,6 +123,8 @@ async function startSceneGeneration(
     return { engine: "veo", opName: op.name };
   }
 
+  const bearerToken = await resolveFlowBearerToken(clean);
+
   const aspectEnum =
     aspect === "16:9"
       ? "VIDEO_ASPECT_RATIO_LANDSCAPE"
@@ -105,6 +138,7 @@ async function startSceneGeneration(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${bearerToken}`,
         Cookie: clean,
         Origin: "https://labs.google",
         Referer: "https://labs.google/",
@@ -132,13 +166,14 @@ async function startSceneGeneration(
   if (!opName) {
     throw new Error("Flow did not return an operation ID (cookie may be expired)");
   }
-  return { engine: "flow", opName };
+  return { engine: "flow", opName, bearerToken };
 }
 
 async function checkSceneGeneration(
   cookieOrKey: string,
   engine: "veo" | "flow",
-  opName: string
+  opName: string,
+  savedBearer?: string
 ): Promise<{ status: "processing" | "completed" | "failed"; buffer?: Buffer; error?: string }> {
   const clean = cookieOrKey.trim();
   if (engine === "veo") {
@@ -165,12 +200,14 @@ async function checkSceneGeneration(
     return { status: "completed", buffer: Buffer.from(await dlRes.arrayBuffer()) };
   }
 
+  const bearerToken = savedBearer || (await resolveFlowBearerToken(clean));
   const checkRes = await fetch(
     "https://aisandbox-pa.googleapis.com/v1/video:batchCheckAsyncVideoGenerationStatus",
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${bearerToken}`,
         Cookie: clean,
         Origin: "https://labs.google",
         Referer: "https://labs.google/",
@@ -260,6 +297,7 @@ export async function POST(req: NextRequest) {
       status: "processing",
       opName: started.opName,
       engine: started.engine,
+      bearerToken: started.bearerToken || null,
       accountId: String(account._id),
     };
 
@@ -317,7 +355,8 @@ export async function GET(req: NextRequest) {
   const result = await checkSceneGeneration(
     String(account.cookie),
     scene.engine === "veo" ? "veo" : "flow",
-    String(scene.opName)
+    String(scene.opName),
+    scene.bearerToken ? String(scene.bearerToken) : undefined
   );
 
   const now = new Date().toISOString();
