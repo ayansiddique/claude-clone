@@ -882,7 +882,7 @@ export default function Home() {
           }, 10000);
           const abortTimer = setTimeout(() => {
             controller.abort();
-          }, 35000);
+          }, 60000);
 
           let readResult: ReadableStreamReadResult<Uint8Array>;
           try {
@@ -904,8 +904,19 @@ export default function Home() {
             const jsonStr = line.slice(6).trim();
             if (!jsonStr) continue;
 
-            const event = JSON.parse(jsonStr);
-            if (event.type === "text") {
+            let event: {
+              type?: string;
+              text?: string;
+              status?: string;
+              sources?: WebSource[];
+              error?: string;
+            };
+            try {
+              event = JSON.parse(jsonStr);
+            } catch {
+              continue;
+            }
+            if (event.type === "text" && event.text) {
               accumulatedText += event.text;
               setStatusText(null);
               setMessages((prev) =>
@@ -933,7 +944,7 @@ export default function Home() {
                 });
               }
             } else if (event.type === "status") {
-              setStatusText(event.status);
+              setStatusText(event.status ?? null);
             } else if (event.type === "sources") {
               accumulatedSources = event.sources || [];
               setMessages((prev) =>
@@ -948,6 +959,83 @@ export default function Home() {
             }
           }
         }
+      }
+
+      // Auto-continue in Main Chat if an <artifact> was cut off mid-HTML before </artifact>
+      for (let cont = 0; cont < 2; cont++) {
+        const hasOpenArt = /<artifact\s+[^>]*>/i.test(accumulatedText);
+        const hasCloseArt = /<\/artifact>/i.test(accumulatedText);
+        if (!hasOpenArt || hasCloseArt || controller.signal.aborted) break;
+
+        const tail = accumulatedText.slice(-1400);
+        const contRes = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: selectedModel,
+            systemPrompt:
+              "You are continuing an interrupted <artifact> HTML file. Output ONLY the remaining code starting from the exact next character after the snippet shown, and end with </script></body></html></artifact>. Do NOT repeat earlier tags or wrap in markdown fences.",
+            webSearch: false,
+            extendedThinking: false,
+            enabledPlugins,
+            messages: [
+              {
+                role: "user",
+                content: `Continue this exact HTML artifact from where it stopped:\n${tail}`,
+              },
+            ],
+          }),
+        });
+        if (!contRes.ok || !contRes.body) break;
+        const contReader = contRes.body.getReader();
+        let contBuf = "";
+        let contAdded = "";
+        while (true) {
+          const { value, done } = await contReader.read();
+          if (done) break;
+          contBuf += decoder.decode(value, { stream: true });
+          const cLines = contBuf.split("\n\n");
+          contBuf = cLines.pop() || "";
+          for (const cLine of cLines) {
+            if (!cLine.startsWith("data: ")) continue;
+            const cJson = cLine.slice(6).trim();
+            if (!cJson) continue;
+            try {
+              const ev = JSON.parse(cJson) as { type?: string; text?: string };
+              if (ev.type === "text" && ev.text) {
+                contAdded += ev.text;
+                accumulatedText += ev.text;
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantId ? { ...m, content: accumulatedText } : m
+                  )
+                );
+                const liveArtMatch = accumulatedText.match(
+                  /<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)(?:<\/artifact>|$)/i
+                );
+                if (liveArtMatch && typeof window !== "undefined" && window.innerWidth >= 1024) {
+                  const liveType =
+                    liveArtMatch[2] === "svg"
+                      ? "svg"
+                      : liveArtMatch[2] === "html"
+                        ? "html"
+                        : "code";
+                  setActiveArtifact({
+                    id: `art-live-${assistantId}`,
+                    title: liveArtMatch[1] || "Building Artifact...",
+                    type: liveType,
+                    language: liveArtMatch[3] || liveType,
+                    content: liveArtMatch[4],
+                  });
+                }
+              }
+            } catch {
+              // ignore malformed SSE chunk
+            }
+          }
+        }
+        if (!contAdded.trim()) break;
       }
 
       const artMatch = accumulatedText.match(

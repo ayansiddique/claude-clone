@@ -551,7 +551,7 @@ async function handleGeminiStream(params: {
       while (true) {
         const readPromise = reader.read();
         const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("STREAM_STALL")), 25000)
+          setTimeout(() => reject(new Error("STREAM_STALL")), 45000)
         );
         const { value, done } = await Promise.race([
           readPromise,
