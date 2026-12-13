@@ -854,11 +854,18 @@ export default function Home() {
           webSearch: webSearchEnabled,
           extendedThinking,
           enabledPlugins,
-          messages: nextMessages.map((m) => ({
-            role: m.role,
-            content: m.content,
-            attachments: m.attachments,
-          })),
+          messages: nextMessages.map((m, idx) => {
+            const isLastUser = idx === nextMessages.length - 1 && m.role === "user";
+            const artifactContext =
+              isLastUser && activeArtifact && nextMessages.length > 1
+                ? `\n\n[CURRENT ACTIVE ARTIFACT (${activeArtifact.title})]:\n${activeArtifact.content.slice(0, 22000)}`
+                : "";
+            return {
+              role: m.role,
+              content: `${m.content}${artifactContext}`,
+              attachments: m.attachments,
+            };
+          }),
         }),
       });
 
@@ -961,11 +968,14 @@ export default function Home() {
         }
       }
 
-      // Auto-continue in Main Chat if an <artifact> was cut off mid-HTML before </artifact>
+      // Auto-continue in Main Chat if an <artifact> was cut off mid-HTML before </artifact> or </html>
       for (let cont = 0; cont < 2; cont++) {
         const hasOpenArt = /<artifact\s+[^>]*>/i.test(accumulatedText);
         const hasCloseArt = /<\/artifact>/i.test(accumulatedText);
-        if (!hasOpenArt || hasCloseArt || controller.signal.aborted) break;
+        const isHtmlOpen = /<artifact\s+[^>]*type="html"[^>]*>/i.test(accumulatedText);
+        const needsMore =
+          hasOpenArt && (!hasCloseArt || (isHtmlOpen && !/<\/html>/i.test(accumulatedText)));
+        if (!needsMore || controller.signal.aborted) break;
 
         const tail = accumulatedText.slice(-1400);
         const contRes = await fetch("/api/chat", {
@@ -1063,6 +1073,41 @@ export default function Home() {
           localStorage.setItem("claude_artifacts", JSON.stringify(next));
           return next;
         });
+      }
+
+      if (!artMatch && activeArtifact && /<artifact_edit>/i.test(accumulatedText)) {
+        const editRegex =
+          /<artifact_edit>\s*<find>([\s\S]*?)<\/find>\s*<replace>([\s\S]*?)<\/replace>\s*<\/artifact_edit>/gi;
+        let patched = activeArtifact.content;
+        let appliedCount = 0;
+        let em: RegExpExecArray | null;
+        while ((em = editRegex.exec(accumulatedText)) !== null) {
+          const findStr = em[1].trim();
+          const replaceStr = em[2].trim();
+          if (findStr && patched.includes(findStr)) {
+            patched = patched.replace(findStr, replaceStr);
+            appliedCount++;
+          }
+        }
+        if (appliedCount > 0) {
+          const updatedArt: ArtifactItem = {
+            ...activeArtifact,
+            id: `art-${Date.now()}`,
+            content: patched,
+          };
+          setActiveArtifact(updatedArt);
+          setSavedArtifacts((prev) => {
+            const next = [updatedArt, ...prev.filter((a) => a.id !== activeArtifact.id)];
+            localStorage.setItem("claude_artifacts", JSON.stringify(next));
+            return next;
+          });
+          accumulatedText = `${accumulatedText}\n\n<artifact title="${updatedArt.title}" type="${updatedArt.type}" language="${updatedArt.language}">\n${patched}\n</artifact>`;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId ? { ...m, content: accumulatedText } : m
+            )
+          );
+        }
       }
 
       if (convId && accumulatedText && userEmail) {

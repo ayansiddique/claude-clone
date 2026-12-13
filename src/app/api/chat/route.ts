@@ -334,7 +334,12 @@ Only when the user explicitly asks to build a website, landing page, 3D experien
 - Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts (e.g. Plus Jakarta Sans / Space Grotesk / Playfair Display), and Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()).
 - Build a COMPLETE visible website inside <body>: sticky glassmorphism navbar, dramatic hero section with real interactive visuals/canvas, bento feature cards or filterable gallery, working modals/forms/cart with JavaScript state & toast feedback, and a full multi-column footer. Never leave empty containers or broken <img> tags (use rich CSS/SVG/Canvas art or verified Three.js scenes).
 - When 3D / WebGL is requested: include Three.js (<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>) AND OrbitControls (<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>) with rich lighting, interactive camera/mouse controls, and overlay UI sections.
-- FOLLOW-UP EDITS: If the user asks to modify, fix, or add something to a website you already generated in this conversation, DO NOT discard or redesign from scratch — preserve all existing layout, branding, and working sections, and ONLY apply the requested updates cleanly.
+- FOLLOW-UP EDITS (CRITICAL): If the user asks to modify, retheme, fix a button, or add a feature to an existing <artifact> shown in [CURRENT ACTIVE ARTIFACT], DO NOT rewrite the whole HTML file from scratch! Instead, output ONLY surgical <artifact_edit> patches so the existing layout, brand, cards, and footer stay 100% intact:
+<artifact_edit>
+<find>exact existing lines from the current artifact</find>
+<replace>updated replacement lines</replace>
+</artifact_edit>
+You may output multiple <artifact_edit> blocks in one reply, always preceded by a short friendly summary of what you updated. Only output a full <artifact> for a brand-new site.
 For SVG graphics, use type="svg" language="svg".`;
 
 const SHOP_SYSTEM_PROMPT = `

@@ -24,6 +24,7 @@ type Segment =
   | { kind: "video_studio"; rawJson: string }
   | { kind: "flow_studio"; prompt: string; duration: number; aspect: string }
   | { kind: "subscription_store"; category: string }
+  | { kind: "artifact_edit" }
   | { kind: "artifact"; artifact: ArtifactItem };
 
 function ThinkingBlock({ text }: { text: string }) {
@@ -54,7 +55,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<flow_studio\s+prompt="([^"]*)"(?:\s+duration="([^"]*)")?(?:\s+aspect="([^"]*)")?\s*\/?>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<flow_studio\s+prompt="([^"]*)"(?:\s+duration="([^"]*)")?(?:\s+aspect="([^"]*)")?\s*\/?>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<artifact_edit>[\s\S]*?<\/artifact_edit>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -106,6 +107,8 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "subscription_store",
         category: (match[10] || "all").trim().toLowerCase(),
       });
+    } else if (match[0].toLowerCase().startsWith("<artifact_edit")) {
+      segments.push({ kind: "artifact_edit" });
     } else {
       const title = match[11] || "Interactive Artifact";
       const rawType = (match[12] || "html").toLowerCase();
@@ -823,6 +826,17 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "subscription_store") {
           return <SubscriptionStoreCard key={i} initialCategory={seg.category} />;
+        }
+        if (seg.kind === "artifact_edit") {
+          return (
+            <div
+              key={i}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-sans text-[11px] text-emerald-300"
+            >
+              <Check className="h-3 w-3" />
+              Updated artifact live
+            </div>
+          );
         }
         if (seg.kind === "artifact") {
           return (
