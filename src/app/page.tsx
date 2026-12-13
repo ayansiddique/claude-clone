@@ -257,15 +257,21 @@ export default function Home() {
       });
       const {
         data: { subscription },
-      } = supabase.auth.onAuthStateChange((_event, session) => {
+      } = supabase.auth.onAuthStateChange((event, session) => {
         if (session?.user?.email) {
           setUserEmail(session.user.email);
+          if (event === "SIGNED_IN") {
+            setActiveConversationId(null);
+            setChatMode("chat");
+            setActiveView("chat");
+          }
           if (!localStorage.getItem("claude_onboarded")) {
             setOnboardingOpen(true);
           }
           loadConversations();
         } else {
           setUserEmail(null);
+          setActiveConversationId(null);
         }
       });
       loadConversations();
@@ -806,10 +812,36 @@ export default function Home() {
     let accumulatedText = "";
     let accumulatedSources: WebSource[] = [];
 
+    let customSkillContext = "";
+    try {
+      const rawSkills = localStorage.getItem("claude_custom_skills");
+      if (rawSkills) {
+        const parsedSkills = JSON.parse(rawSkills) as Array<{
+          name?: string;
+          repoUrl?: string;
+          instructions?: string;
+          enabled?: boolean;
+        }>;
+        const activeCustom = parsedSkills.filter((s) => s.enabled !== false);
+        if (activeCustom.length > 0) {
+          customSkillContext =
+            "\n\nUser Custom Plugins & Repos:\n" +
+            activeCustom
+              .map(
+                (s) =>
+                  `- ${s.name}${s.repoUrl ? ` (Repo: ${s.repoUrl})` : ""}: ${s.instructions || "Apply this skill/repo context."}`
+              )
+              .join("\n");
+        }
+      }
+    } catch {
+      // Ignore invalid localStorage
+    }
+
     const effectiveSystemPrompt =
-      chatMode === "cowork"
+      (chatMode === "cowork"
         ? `${systemPrompt}\nAct as a proactive Cowork partner: break tasks into clear steps, propose improvements, and deliver complete actionable output.`.trim()
-        : systemPrompt;
+        : systemPrompt) + customSkillContext;
 
     try {
       const response = await fetch("/api/chat", {
@@ -1124,23 +1156,6 @@ export default function Home() {
               <span className="flex items-center gap-2.5">
                 <Sparkles className="h-4 w-4 text-[#D97757]" strokeWidth={1.8} />
                 Cowork Video
-              </span>
-            </button>
-
-            <button
-              onClick={() => navigateView("flow")}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 outline-none transition ${
-                activeView === "flow"
-                  ? "bg-[#3B3B3B] text-[#F5F5F5]"
-                  : "hover:bg-[#454545] hover:text-[#F5F5F5]"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Clapperboard className="h-4 w-4 text-[#D97757]" strokeWidth={1.8} />
-                AI Video (Flow)
-              </span>
-              <span className="rounded bg-[#383838] px-1.5 py-0.5 text-[10px] font-medium text-[#A0A0A0]">
-                Soon
               </span>
             </button>
 
@@ -2092,13 +2107,16 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setActiveView("flow")}
-                          className={`rounded-md px-2 py-1 font-medium transition sm:px-2.5 ${
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition sm:px-2.5 ${
                             (activeView as string) === "flow"
                               ? "bg-[#D97757] text-white"
                               : "text-[#A0A0A0] hover:text-[#F5F5F5]"
                           }`}
                         >
                           AI Video
+                          <span className="rounded bg-[#383838] px-1 py-0.5 text-[9px] text-[#BDBDBD]">
+                            Soon
+                          </span>
                         </button>
                       </div>
                       )}

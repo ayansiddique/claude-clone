@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Check, MessageCircle, Sparkles } from "lucide-react";
 
 const WHATSAPP_NUMBER = "923275991628";
-const WHATSAPP_DISPLAY = "0327-5991628";
 
 function PlanIcon({ tier }: { tier: "free" | "pro" | "ultra" }) {
   return (
@@ -267,7 +266,7 @@ export function PricingView({
               className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-medium text-emerald-300 outline-none transition hover:bg-emerald-500/20"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              Buy Pro on WhatsApp ({WHATSAPP_DISPLAY})
+              Buy Pro
             </button>
 
             <div className="my-6 h-px bg-[#343434]" />
@@ -311,7 +310,7 @@ export function PricingView({
               className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F5F5F5] py-2.5 text-xs font-medium text-[#171717] outline-none transition hover:bg-white"
             >
               <MessageCircle className="h-3.5 w-3.5 text-emerald-700" />
-              Buy Ultra on WhatsApp ({WHATSAPP_DISPLAY})
+              Buy Ultra
             </button>
 
             <div className="my-6 h-px bg-[#343434]" />

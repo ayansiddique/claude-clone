@@ -1,13 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   BadgeCheck,
+  GitBranch,
   MoreHorizontal,
+  Plus,
   Search,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
+
+export type CustomUserSkill = {
+  id: string;
+  name: string;
+  repoUrl: string;
+  instructions: string;
+  enabled: boolean;
+};
 
 type PluginItem = {
   id: string;
@@ -403,6 +414,43 @@ type Props = {
 export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"All" | "Tools" | "Skills">("All");
+  const [customSkills, setCustomSkills] = useState<CustomUserSkill[]>([]);
+  const [skillName, setSkillName] = useState("");
+  const [skillRepo, setSkillRepo] = useState("");
+  const [skillPrompt, setSkillPrompt] = useState("");
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("claude_custom_skills");
+      if (raw) setCustomSkills(JSON.parse(raw));
+    } catch {
+      // Ignore invalid JSON
+    }
+  }, []);
+
+  const saveCustomSkills = (next: CustomUserSkill[]) => {
+    setCustomSkills(next);
+    try {
+      localStorage.setItem("claude_custom_skills", JSON.stringify(next));
+    } catch {
+      // Ignore storage error
+    }
+  };
+
+  const handleAddCustomSkill = () => {
+    if (!skillName.trim() || (!skillPrompt.trim() && !skillRepo.trim())) return;
+    const item: CustomUserSkill = {
+      id: `custom_${Date.now()}`,
+      name: skillName.trim(),
+      repoUrl: skillRepo.trim(),
+      instructions: skillPrompt.trim(),
+      enabled: true,
+    };
+    saveCustomSkills([item, ...customSkills]);
+    setSkillName("");
+    setSkillRepo("");
+    setSkillPrompt("");
+  };
 
   const filtered = PLUGINS.filter((p) => {
     const matchesTab =
@@ -469,6 +517,105 @@ export function PluginsView({ enabledPlugins, onTogglePlugin }: Props) {
           <button className="rounded-xl p-2 text-[#A0A0A0] outline-none hover:bg-[#454545] hover:text-[#F5F5F5]">
             <SlidersHorizontal className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Custom User Skills & GitHub Repos */}
+        <div className="mt-6 rounded-2xl border border-[#343434] bg-[#202020] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-medium text-[#F5F5F5]">
+                <GitBranch className="h-4 w-4 text-[#D97757]" />
+                Add Custom Skill or GitHub Repo
+              </h2>
+              <p className="text-[11px] text-[#A0A0A0]">
+                Attach your own skill prompt or GitHub repository URL so Claude uses it automatically in every chat.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <input
+              type="text"
+              value={skillName}
+              onChange={(e) => setSkillName(e.target.value)}
+              placeholder="Skill Name (e.g. My Next.js Design System)"
+              className="rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+            />
+            <input
+              type="text"
+              value={skillRepo}
+              onChange={(e) => setSkillRepo(e.target.value)}
+              placeholder="GitHub Repo URL (optional, e.g. https://github.com/user/repo)"
+              className="rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+            />
+          </div>
+          <textarea
+            rows={2}
+            value={skillPrompt}
+            onChange={(e) => setSkillPrompt(e.target.value)}
+            placeholder="Skill instructions / rules for Claude (e.g. Always use Tailwind dark mode, clean cards, Roman Urdu explanations)..."
+            className="mt-2.5 w-full resize-none rounded-xl border border-[#343434] bg-[#171717] px-3 py-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+          />
+          <div className="mt-2.5 flex justify-end">
+            <button
+              type="button"
+              onClick={handleAddCustomSkill}
+              disabled={!skillName.trim() || (!skillPrompt.trim() && !skillRepo.trim())}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D97757] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#c56849] disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Skill / Repo
+            </button>
+          </div>
+
+          {customSkills.length > 0 && (
+            <div className="mt-4 space-y-2 border-t border-[#343434] pt-3">
+              {customSkills.map((cs) => (
+                <div
+                  key={cs.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#303030] bg-[#171717] px-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-[#F5F5F5]">{cs.name}</div>
+                    {cs.repoUrl && (
+                      <div className="truncate text-[11px] text-[#D97757]">{cs.repoUrl}</div>
+                    )}
+                    {cs.instructions && (
+                      <div className="truncate text-[11px] text-[#A0A0A0]">{cs.instructions}</div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveCustomSkills(
+                          customSkills.map((x) =>
+                            x.id === cs.id ? { ...x, enabled: !x.enabled } : x
+                          )
+                        )
+                      }
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                        cs.enabled
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-[#2A2A2A] text-[#A0A0A0]"
+                      }`}
+                    >
+                      {cs.enabled ? "Active" : "Off"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveCustomSkills(customSkills.filter((x) => x.id !== cs.id))
+                      }
+                      className="text-red-400 hover:text-red-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Active summary */}
