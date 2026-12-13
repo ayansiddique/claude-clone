@@ -1084,9 +1084,31 @@ export default function Home() {
         while ((em = editRegex.exec(accumulatedText)) !== null) {
           const findStr = em[1].trim();
           const replaceStr = em[2].trim();
-          if (findStr && patched.includes(findStr)) {
+          if (!findStr) continue;
+          if (patched.includes(findStr)) {
             patched = patched.replace(findStr, replaceStr);
             appliedCount++;
+          } else {
+            // Whitespace-tolerant line match fallback
+            const findLines = findStr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            if (findLines.length > 0) {
+              const srcLines = patched.split(/\r?\n/);
+              for (let sIdx = 0; sIdx <= srcLines.length - findLines.length; sIdx++) {
+                let allMatch = true;
+                for (let k = 0; k < findLines.length; k++) {
+                  if (srcLines[sIdx + k].trim() !== findLines[k]) {
+                    allMatch = false;
+                    break;
+                  }
+                }
+                if (allMatch) {
+                  srcLines.splice(sIdx, findLines.length, replaceStr);
+                  patched = srcLines.join("\n");
+                  appliedCount++;
+                  break;
+                }
+              }
+            }
           }
         }
         if (appliedCount > 0) {

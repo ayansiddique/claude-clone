@@ -339,7 +339,7 @@ Only when the user explicitly asks to build a website, landing page, 3D experien
 <find>exact existing lines from the current artifact</find>
 <replace>updated replacement lines</replace>
 </artifact_edit>
-You may output multiple <artifact_edit> blocks in one reply, always preceded by a short friendly summary of what you updated. Only output a full <artifact> for a brand-new site.
+You may output multiple <artifact_edit> blocks in one reply, always preceded by a short friendly summary of what you updated. When fixing a button or JS interaction, verify the exact element id / onclick in [CURRENT ACTIVE ARTIFACT] and attach handlers cleanly (e.g. window.fnName = ... or addEventListener) so every click works immediately. Only output a full <artifact> for a brand-new site.
 For SVG graphics, use type="svg" language="svg".`;
 
 const SHOP_SYSTEM_PROMPT = `

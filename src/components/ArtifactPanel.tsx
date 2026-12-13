@@ -159,6 +159,7 @@ export function ArtifactPanel({ artifact, isStreaming = false, onClose }: Props)
       <div className="flex-1 overflow-auto">
         {canPreview && tab === "preview" && !isStreaming ? (
           <iframe
+            key={artifact.id}
             title={artifact.title}
             srcDoc={srcDoc}
             sandbox="allow-scripts allow-forms allow-popups"
