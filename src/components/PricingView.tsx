@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Check, MessageCircle, Sparkles } from "lucide-react";
+
+const WHATSAPP_NUMBER = "923275991628";
+const WHATSAPP_DISPLAY = "0327-5991628";
 
 function PlanIcon({ tier }: { tier: "free" | "pro" | "ultra" }) {
   return (
@@ -51,14 +54,69 @@ export function PricingView({
 }) {
   const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
   const [selectedNotice, setSelectedNotice] = useState<string | null>(null);
+  const [trialLoading, setTrialLoading] = useState(false);
+  const [trialState, setTrialState] = useState<{
+    signedIn: boolean;
+    eligible: boolean;
+    alreadyClaimed: boolean;
+    plan: string;
+    isTrial?: boolean;
+    expiresAt?: string | null;
+  } | null>(null);
 
   const proPrice = billing === "monthly" ? "$12" : "$10";
   const ultraPrice = billing === "monthly" ? "$29" : "$24";
 
-  const handlePlanClick = (planName: string) => {
-    setSelectedNotice(
-      `${planName} plan selected! Paid checkout is coming soon — you can also unlock unlimited usage right now in Settings → API Keys.`
+  useEffect(() => {
+    fetch("/api/trial")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data) setTrialState(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleStartTrial = async () => {
+    setTrialLoading(true);
+    setSelectedNotice(null);
+    try {
+      const res = await fetch("/api/trial", { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        expiresAt?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setSelectedNotice(data.error || "Could not start free trial.");
+        return;
+      }
+      setSelectedNotice(
+        data.message || "7-Day Free Pro Trial activated! Refreshing..."
+      );
+      setTrialState((prev) => ({
+        signedIn: true,
+        eligible: false,
+        alreadyClaimed: true,
+        plan: "pro",
+        isTrial: true,
+        expiresAt: data.expiresAt || prev?.expiresAt || null,
+      }));
+      setTimeout(() => {
+        window.location.reload();
+      }, 1200);
+    } catch {
+      setSelectedNotice("Failed to start 7-day Pro trial.");
+    } finally {
+      setTrialLoading(false);
+    }
+  };
+
+  const openWhatsAppPlan = (planName: string, price: string) => {
+    const text = encodeURIComponent(
+      `Assalam-o-Alaikum! Mujhe Claude AI website ka ${planName} plan (${price}/month, ${billing}) buy karna hai. Kindly details share kar dein.`
     );
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${text}`, "_blank");
   };
 
   return (
@@ -183,10 +241,33 @@ export function PricingView({
             </div>
 
             <button
-              onClick={() => handlePlanClick("Pro")}
-              className="mt-5 w-full rounded-xl bg-[#D97757] py-2.5 text-xs font-medium text-white outline-none transition hover:bg-[#c56849]"
+              type="button"
+              onClick={handleStartTrial}
+              disabled={
+                trialLoading ||
+                (trialState !== null && !trialState.eligible)
+              }
+              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#D97757] py-2.5 text-xs font-medium text-white outline-none transition hover:bg-[#c56849] disabled:opacity-60"
             >
-              Upgrade to Pro
+              <Sparkles className="h-3.5 w-3.5" />
+              {trialLoading
+                ? "Activating 7-Day Trial..."
+                : trialState?.isTrial && trialState.plan === "pro"
+                  ? "7-Day Pro Trial Active"
+                  : trialState?.plan === "pro" || trialState?.plan === "ultra"
+                    ? `${trialState.plan.toUpperCase()} Plan Active`
+                    : trialState?.alreadyClaimed
+                      ? "7-Day Trial Used"
+                      : "Start 7-Day Free Trial (No Card)"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openWhatsAppPlan("Pro", proPrice)}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 py-2 text-xs font-medium text-emerald-300 outline-none transition hover:bg-emerald-500/20"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Buy Pro on WhatsApp ({WHATSAPP_DISPLAY})
             </button>
 
             <div className="my-6 h-px bg-[#343434]" />
@@ -225,10 +306,12 @@ export function PricingView({
             </div>
 
             <button
-              onClick={() => handlePlanClick("Ultra")}
-              className="mt-5 w-full rounded-xl bg-[#F5F5F5] py-2.5 text-xs font-medium text-[#171717] outline-none transition hover:bg-white"
+              type="button"
+              onClick={() => openWhatsAppPlan("Ultra", ultraPrice)}
+              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F5F5F5] py-2.5 text-xs font-medium text-[#171717] outline-none transition hover:bg-white"
             >
-              Get Ultra
+              <MessageCircle className="h-3.5 w-3.5 text-emerald-700" />
+              Buy Ultra on WhatsApp ({WHATSAPP_DISPLAY})
             </button>
 
             <div className="my-6 h-px bg-[#343434]" />
