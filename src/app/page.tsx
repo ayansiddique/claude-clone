@@ -1596,14 +1596,14 @@ export default function Home() {
         />
       ) : activeView === "flow" ? (
         <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-          <div className="mx-auto max-w-3xl">
-            <div className="mb-4 flex items-center justify-between">
+          <div className="mx-auto max-w-6xl">
+            <div className="mb-5 flex items-center justify-between">
               <div>
                 <h1 className="text-lg font-semibold text-[#F5F5F5]">
-                  Google Flow AI Video Generator
+                  Google Flow AI Video Studio
                 </h1>
                 <p className="text-xs text-[#A0A0A0]">
-                  Generate 10s clips or stitched 30s–120s videos with automatic 10s scene splitting
+                  Cinematic AI video generation with 10s scene splitting, parallel pool &amp; auto-stitching
                 </p>
               </div>
               <button
@@ -1614,7 +1614,7 @@ export default function Home() {
                 Back to Chat
               </button>
             </div>
-            <FlowStudioCard initialPrompt="" initialDuration={30} initialAspect="9:16" />
+            <FlowStudioCard initialPrompt="" initialDuration={30} initialAspect="9:16" fullStudio />
           </div>
         </div>
       ) : activeView === "pricing" ? (
