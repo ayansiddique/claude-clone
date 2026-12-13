@@ -72,6 +72,16 @@ export function FlowStudioCard({
     if (!job || (job.status !== "queued" && job.status !== "processing")) return;
     const timer = setInterval(async () => {
       try {
+        const processingScenes = job.scenes.filter((s) => s.status === "processing");
+        if (processingScenes.length > 0) {
+          await Promise.all(
+            processingScenes.map((s) =>
+              fetch(
+                `/api/flow/step?jobId=${encodeURIComponent(job.id)}&sceneIndex=${s.index}`
+              ).catch(() => null)
+            )
+          );
+        }
         const res = await fetch(`/api/flow?jobId=${encodeURIComponent(job.id)}`);
         if (res.ok) {
           const data = (await res.json()) as { job?: FlowJob };
@@ -108,12 +118,37 @@ export function FlowStudioCard({
       if (!res.ok || !data.job) {
         throw new Error(data.error || "Failed to start Flow video generation.");
       }
-      setJob(data.job);
+
+      // Kick off all scenes in parallel via serverless /api/flow/step (1-2s each)
+      const createdJob = data.job;
+      setJob(createdJob);
       if (quota && typeof data.remainingSeconds === "number") {
         setQuota({
           ...quota,
           usedSeconds: quota.dailyLimitSeconds - data.remainingSeconds,
         });
+      }
+
+      const stepResults = await Promise.all(
+        createdJob.scenes.map(async (s) => {
+          const r = await fetch("/api/flow/step", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jobId: createdJob.id, sceneIndex: s.index }),
+          });
+          return r.json().catch(() => ({}));
+        })
+      );
+
+      const firstErr = stepResults.find((r) => r?.error)?.error;
+      if (firstErr) {
+        setErrMsg(String(firstErr));
+      }
+
+      const refresh = await fetch(`/api/flow?jobId=${encodeURIComponent(createdJob.id)}`);
+      if (refresh.ok) {
+        const refreshed = (await refresh.json()) as { job?: FlowJob };
+        if (refreshed.job) setJob(refreshed.job);
       }
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Flow generation error.");
