@@ -110,7 +110,19 @@ export function AdminFlowPoolPanel() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              postAction(
+                { action: "reset_all_credits", credits: 50 },
+                "All accounts refreshed to 50 credits!"
+              )
+            }
+            className="flex items-center gap-1.5 rounded-lg border border-[#D97757]/40 bg-[#D97757]/15 px-3 py-1.5 text-xs text-[#F3A68C] hover:bg-[#D97757]/25"
+          >
+            Reset All +50
+          </button>
           <button
             type="button"
             onClick={() => postAction({ action: "ping_workers" }, "Pinged all workers!")}

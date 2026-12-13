@@ -17,6 +17,7 @@ import { ChatsView } from "@/components/ChatsView";
 import { ClaudeLogo } from "@/components/ClaudeLogo";
 import { CodeView } from "@/components/CodeView";
 import { CoworkVideoView } from "@/components/CoworkVideoView";
+import { FlowStudioCard } from "@/components/FlowStudioCard";
 import { LoginScreen } from "@/components/LoginScreen";
 import { MessageContent } from "@/components/MessageContent";
 import { PluginsView } from "@/components/PluginsView";
@@ -28,6 +29,7 @@ import {
   Archive,
   ArrowUp,
   ArrowUpCircle,
+  Clapperboard,
   AudioLines,
   Brain,
   Camera,
@@ -110,7 +112,8 @@ type ActiveView =
   | "chats"
   | "pricing"
   | "code"
-  | "cowork";
+  | "cowork"
+  | "flow";
 
 export default function Home() {
   const [showLoginScreen, setShowLoginScreen] = useState(false);
@@ -1126,6 +1129,23 @@ export default function Home() {
             </button>
 
             <button
+              onClick={() => navigateView("flow")}
+              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 outline-none transition ${
+                activeView === "flow"
+                  ? "bg-[#3B3B3B] text-[#F5F5F5]"
+                  : "hover:bg-[#454545] hover:text-[#F5F5F5]"
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Clapperboard className="h-4 w-4 text-[#D97757]" strokeWidth={1.8} />
+                AI Video (Flow)
+              </span>
+              <span className="rounded bg-[#D97757]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#D97757]">
+                New
+              </span>
+            </button>
+
+            <button
               onClick={() => navigateView("plugins")}
               className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none transition ${
                 activeView === "plugins"
@@ -1574,6 +1594,29 @@ export default function Home() {
           onClearInitialFile={() => setCoworkFile(null)}
           onUpgradeClick={() => setActiveView("pricing")}
         />
+      ) : activeView === "flow" ? (
+        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+          <div className="mx-auto max-w-3xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h1 className="text-lg font-semibold text-[#F5F5F5]">
+                  Google Flow AI Video Generator
+                </h1>
+                <p className="text-xs text-[#A0A0A0]">
+                  Generate 10s clips or stitched 30s–120s videos with automatic 10s scene splitting
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveView("chat")}
+                className="rounded-lg border border-[#343434] bg-[#202020] px-3 py-1.5 text-xs text-[#E5E5E5] hover:bg-[#2A2A2A]"
+              >
+                Back to Chat
+              </button>
+            </div>
+            <FlowStudioCard initialPrompt="" initialDuration={30} initialAspect="9:16" />
+          </div>
+        </div>
       ) : activeView === "pricing" ? (
         <PricingView
           onBack={() => setActiveView("chat")}
@@ -2045,6 +2088,17 @@ export default function Home() {
                           }`}
                         >
                           Cowork
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveView("flow")}
+                          className={`rounded-md px-2 py-1 font-medium transition sm:px-2.5 ${
+                            (activeView as string) === "flow"
+                              ? "bg-[#D97757] text-white"
+                              : "text-[#A0A0A0] hover:text-[#F5F5F5]"
+                          }`}
+                        >
+                          AI Video
                         </button>
                       </div>
                       )}

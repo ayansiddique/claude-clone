@@ -263,6 +263,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (body.action === "reset_all_credits") {
+    const res = await db.collection("flow_accounts").updateMany(
+      {},
+      { $set: { credits: Number(body.credits) || 50, updated_at: now } }
+    );
+    return NextResponse.json({ ok: true, updated: res.modifiedCount });
+  }
+
   if (body.action === "delete_account" && body.id) {
     await db.collection("flow_accounts").deleteOne({ _id: new ObjectId(body.id) });
     return NextResponse.json({ ok: true });
