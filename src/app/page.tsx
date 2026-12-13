@@ -17,7 +17,6 @@ import { ChatsView } from "@/components/ChatsView";
 import { ClaudeLogo } from "@/components/ClaudeLogo";
 import { CodeView } from "@/components/CodeView";
 import { CoworkVideoView } from "@/components/CoworkVideoView";
-import { FlowStudioCard } from "@/components/FlowStudioCard";
 import { LoginScreen } from "@/components/LoginScreen";
 import { MessageContent } from "@/components/MessageContent";
 import { PluginsView } from "@/components/PluginsView";
@@ -1140,8 +1139,8 @@ export default function Home() {
                 <Clapperboard className="h-4 w-4 text-[#D97757]" strokeWidth={1.8} />
                 AI Video (Flow)
               </span>
-              <span className="rounded bg-[#D97757]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#D97757]">
-                New
+              <span className="rounded bg-[#383838] px-1.5 py-0.5 text-[10px] font-medium text-[#A0A0A0]">
+                Soon
               </span>
             </button>
 
@@ -1595,26 +1594,27 @@ export default function Home() {
           onUpgradeClick={() => setActiveView("pricing")}
         />
       ) : activeView === "flow" ? (
-        <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-          <div className="mx-auto max-w-6xl">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <h1 className="text-lg font-semibold text-[#F5F5F5]">
-                  Google Flow AI Video Studio
-                </h1>
-                <p className="text-xs text-[#A0A0A0]">
-                  Cinematic AI video generation with 10s scene splitting, parallel pool &amp; auto-stitching
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveView("chat")}
-                className="rounded-lg border border-[#343434] bg-[#202020] px-3 py-1.5 text-xs text-[#E5E5E5] hover:bg-[#2A2A2A]"
-              >
-                Back to Chat
-              </button>
+        <div className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-8">
+          <div className="w-full max-w-lg rounded-2xl border border-[#2E2E2E] bg-[#1A1A1A] p-8 text-center">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#D97757]/15 text-[#D97757]">
+              <Clapperboard className="h-7 w-7" />
             </div>
-            <FlowStudioCard initialPrompt="" initialDuration={30} initialAspect="9:16" fullStudio />
+            <span className="inline-block rounded-full border border-[#D97757]/40 bg-[#D97757]/10 px-3 py-0.5 text-[11px] font-medium text-[#F3A68C]">
+              Coming Soon
+            </span>
+            <h1 className="mt-3 text-xl font-semibold text-[#F5F5F5]">
+              Google Flow AI Video Studio
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-[#A0A0A0]">
+              We are upgrading our dedicated cloud GPU &amp; Veo 3.1 video pipeline for 10s–120s cinematic AI videos with automatic scene splitting and stitching. Launching very soon!
+            </p>
+            <button
+              type="button"
+              onClick={() => setActiveView("chat")}
+              className="mt-6 rounded-xl bg-[#D97757] px-5 py-2.5 text-xs font-medium text-white transition hover:bg-[#c56849]"
+            >
+              Back to Chat
+            </button>
           </div>
         </div>
       ) : activeView === "pricing" ? (
