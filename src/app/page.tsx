@@ -1696,13 +1696,24 @@ export default function Home() {
                 </button>
               )}
               <button
-                onClick={() => setIncognito((v) => !v)}
+                onClick={() => {
+                  const next = !incognito;
+                  setIncognito(next);
+                  setActiveConversationId(null);
+                  setMessages([]);
+                  setActiveView("chat");
+                  setChatMode("chat");
+                }}
                 title={
                   incognito
                     ? "Incognito On (chats not saved)"
                     : "Enable temporary incognito chat"
                 }
-                className="rounded-lg p-1.5 text-[#A0A0A0] transition hover:bg-[#454545] hover:text-[#F5F5F5]"
+                className={`rounded-lg p-1.5 transition ${
+                  incognito
+                    ? "bg-[#D97757]/20 text-[#D97757]"
+                    : "text-[#A0A0A0] hover:bg-[#454545] hover:text-[#F5F5F5]"
+                }`}
               >
                 <Ghost className="h-4 w-4" />
               </button>
@@ -1827,8 +1838,8 @@ export default function Home() {
                     className="w-full resize-none bg-transparent text-[15px] text-[#F5F5F5] outline-none placeholder:text-[#A0A0A0]"
                   />
 
-                  <div className="mt-2 flex items-center justify-between">
-                    <div ref={plusMenuRef} className="relative flex items-center gap-2">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div ref={plusMenuRef} className="relative flex flex-wrap items-center gap-1.5">
                       <input
                         ref={fileInputRef}
                         type="file"

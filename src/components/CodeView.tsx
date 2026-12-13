@@ -183,7 +183,7 @@ Mandatory Standards:
    - ALWAYS write a warm, friendly explanation AT THE VERY TOP of your reply BEFORE <artifact>, <file>, or <edit> tags!
    - Match the user's language (Roman Urdu or English) and list in clear bullet points what sections & interactive features you built or updated (e.g., Hero, Menu/Shop, Login/Signup Modal, Cart, Footer).
    - Never start your reply directly with <artifact> or <file>.
-1. Visual Design & Visible HTML First: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism cards, and modern color palettes (no Lorem ipsum). ALWAYS write visible HTML for Hero, Cards/Menu, and Footer directly inside <body> — NEVER leave empty <div id="app"></div> containers waiting for JS!
+1. Visual Design & Visible HTML First: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism cards, and modern color palettes (no Lorem ipsum). Use compact Tailwind utility classes instead of long custom <style> blocks so the ENTIRE page (Navbar, Hero, Features/Menu/Shop, Interactive Modals, and full Footer) completes cleanly within one reply without cutting off! ALWAYS write visible HTML directly inside <body> — NEVER leave empty <div id="app"></div> containers waiting for JS!
 2. Full Interactivity & State: Every button, tab, search bar, filter, modal, login/signup form, cart, or 3D scene MUST work in JavaScript with localStorage persistence and toast feedback. For 2D/3D games, include procedural PixelFX Canvas particle effects.
 3. Security & Engineering: Strict input validation, XSS-safe DOM updates (textContent), and clean error handling.
 4. Output Format & Follow-up Edits:
@@ -444,7 +444,7 @@ export function CodeView({
 
     const controller = new AbortController();
     abortRef.current = controller;
-    let inactivityTimer = setTimeout(() => controller.abort(), 45_000);
+    let inactivityTimer = setTimeout(() => controller.abort(), 90_000);
 
     try {
       const res = await fetch("/api/chat", {
@@ -581,7 +581,7 @@ export function CodeView({
             const { done, value } = await contReader.read();
             clearTimeout(inactivityTimer);
             if (done) break;
-            inactivityTimer = setTimeout(() => controller.abort(), 45_000);
+            inactivityTimer = setTimeout(() => controller.abort(), 90_000);
             contBuf += decoder.decode(value, { stream: true });
             const cLines = contBuf.split("\n\n");
             contBuf = cLines.pop() || "";

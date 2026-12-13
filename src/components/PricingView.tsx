@@ -76,6 +76,12 @@ export function PricingView({
   }, []);
 
   const handleStartTrial = async () => {
+    if (trialState && !trialState.signedIn) {
+      setSelectedNotice(
+        "Please sign in with Google/Gmail first (click your profile at bottom-left) to activate your 7-Day Free Pro Trial — no credit card required!"
+      );
+      return;
+    }
     setTrialLoading(true);
     setSelectedNotice(null);
     try {
