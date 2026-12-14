@@ -9,6 +9,8 @@ import { Check, ChevronDown, ChevronRight, Copy, Download, Eye, Film, Mic, Spark
 import { VideoStudioCard } from "./VideoStudioCard";
 import { SubscriptionStoreCard } from "./SubscriptionStoreCard";
 import { FlowStudioCard } from "./FlowStudioCard";
+import { GodsEyeCard } from "./GodsEyeCard";
+import { AgentTeamCard } from "./AgentTeamCard";
 
 type Props = {
   content: string;
@@ -24,6 +26,8 @@ type Segment =
   | { kind: "video_studio"; rawJson: string }
   | { kind: "flow_studio"; prompt: string; duration: number; aspect: string }
   | { kind: "subscription_store"; category: string }
+  | { kind: "gods_eye"; location: string }
+  | { kind: "agent_team"; task: string }
   | { kind: "artifact_edit" }
   | { kind: "artifact"; artifact: ArtifactItem };
 
@@ -55,7 +59,7 @@ function ThinkingBlock({ text }: { text: string }) {
 function splitArtifacts(raw: string): Segment[] {
   const segments: Segment[] = [];
   const regex =
-    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<flow_studio\s+prompt="([^"]*)"(?:\s+duration="([^"]*)")?(?:\s+aspect="([^"]*)")?\s*\/?>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<artifact_edit>[\s\S]*?<\/artifact_edit>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
+    /<thinking>([\s\S]*?)<\/thinking>|<image_gen\s+prompt="([^"]*)"(?:\s+aspect="([^"]*)")?\s*\/?>|<video_download\s+url="([^"]*)"\s*\/?>|<voice_studio\s+text="([^"]*)"\s*\/?>|<video_studio>([\s\S]*?)<\/video_studio>|<flow_studio\s+prompt="([^"]*)"(?:\s+duration="([^"]*)")?(?:\s+aspect="([^"]*)")?\s*\/?>|<subscription_store(?:\s+category="([^"]*)")?\s*\/?>|<gods_eye(?:\s+location="([^"]*)")?\s*\/?>|<agent_team(?:\s+task="([^"]*)")?\s*\/?>|<artifact_edit>[\s\S]*?<\/artifact_edit>|<artifact\s+title="([^"]*)"(?:\s+type="([^"]*)")?(?:\s+language="([^"]*)")?\s*>([\s\S]*?)<\/artifact>/gi;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -107,15 +111,25 @@ function splitArtifacts(raw: string): Segment[] {
         kind: "subscription_store",
         category: (match[10] || "all").trim().toLowerCase(),
       });
+    } else if (match[0].toLowerCase().startsWith("<gods_eye")) {
+      segments.push({
+        kind: "gods_eye",
+        location: (match[11] || "Lahore").trim(),
+      });
+    } else if (match[0].toLowerCase().startsWith("<agent_team")) {
+      segments.push({
+        kind: "agent_team",
+        task: (match[12] || "").trim(),
+      });
     } else if (match[0].toLowerCase().startsWith("<artifact_edit")) {
       segments.push({ kind: "artifact_edit" });
     } else {
-      const title = match[11] || "Interactive Artifact";
-      const rawType = (match[12] || "html").toLowerCase();
+      const title = match[13] || "Interactive Artifact";
+      const rawType = (match[14] || "html").toLowerCase();
       const type: ArtifactItem["type"] =
         rawType === "svg" ? "svg" : rawType === "html" ? "html" : "code";
-      const language = match[13] || type;
-      const body = match[14].trim();
+      const language = match[15] || type;
+      const body = match[16].trim();
 
       segments.push({
         kind: "artifact",
@@ -826,6 +840,12 @@ export function MessageContent({ content, onOpenArtifact }: Props) {
         }
         if (seg.kind === "subscription_store") {
           return <SubscriptionStoreCard key={i} initialCategory={seg.category} />;
+        }
+        if (seg.kind === "gods_eye") {
+          return <GodsEyeCard key={i} initialLocation={seg.location} />;
+        }
+        if (seg.kind === "agent_team") {
+          return <AgentTeamCard key={i} initialTask={seg.task} />;
         }
         if (seg.kind === "artifact_edit") {
           return (
