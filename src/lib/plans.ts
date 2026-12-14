@@ -33,7 +33,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     voiceoversPerDay: 2,
     voiceMaxChars: 750,
     videoEditsPerDay: 1,
-    videoEditMaxSeconds: 120,
+    videoEditMaxSeconds: 60,
     flowSecondsPerDay: 30,
     flowMaxVideoSeconds: 30,
     storageBytes: 150 * 1024 * 1024, // 150 MB

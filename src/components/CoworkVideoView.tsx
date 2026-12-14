@@ -18,7 +18,21 @@ import {
 
 type AspectMode = "9:16" | "1:1" | "16:9";
 type CameraMotion = "static" | "zoom" | "pan" | "pulse";
-type ColorGrade = "original" | "cinematic" | "neon" | "clean" | "retro";
+type ColorGrade =
+  | "original"
+  | "cinematic"
+  | "neon"
+  | "clean"
+  | "retro"
+  | "noir"
+  | "moody";
+type CapCutEffect =
+  | "none"
+  | "beat-zoom"
+  | "shake"
+  | "glitch"
+  | "flash"
+  | "film-grain";
 type AudioMode = "mute" | "clean" | "keep";
 
 type MotionOverlay = {
@@ -37,10 +51,12 @@ type EditPlan = {
   aspect: AspectMode;
   colorGrade: ColorGrade;
   cameraMotion: CameraMotion;
+  effect: CapCutEffect;
   audioMode: AudioMode;
   autoCutSilence: boolean;
   accentColor: string;
   showProgressBar: boolean;
+  captionsText: string;
   overlays: MotionOverlay[];
 };
 
@@ -68,26 +84,28 @@ type Props = {
   onUpgradeClick?: () => void;
 };
 
-const DIRECTOR_SYSTEM_PROMPT = `You are Claude Cowork — an expert AI Video Editor & Motion Graphics Director.
+const DIRECTOR_SYSTEM_PROMPT = `You are Claude Cowork — an expert CapCut-style AI Video Editor & Motion Graphics Director.
 The user uploaded a video (duration: DURATION_SEC seconds) and is chatting with you in English or Roman Urdu.
-If the user's request is vague or missing preferences (e.g., first message "edit this video"), ask 2-3 friendly short questions (color theme, mute/noise clean, auto-cut silent scenes, 9:16 Reel vs 16:9 YouTube) and DO NOT output <video_edit> yet.
-Once you know what they want (or if they gave clear instructions like "cinematic, mute voice, cut silence, motion graphics"), reply warmly in their language explaining the exact edits you applied, AND include ONE <video_edit>{...}</video_edit> JSON block:
+If the user's request is vague or missing preferences (e.g., first message "edit this video"), ask 2-3 friendly short questions (color theme, CapCut effect like beat-zoom/shake/glitch, captions script, mute/noise clean, auto-cut silent scenes, 9:16 Reel vs 16:9 YouTube) and DO NOT output <video_edit> yet.
+Once you know what they want (or if they gave clear instructions), reply warmly in their language explaining the exact edits you applied, AND include ONE <video_edit>{...}</video_edit> JSON block:
 <video_edit>
 {
   "aspect": "9:16",
   "colorGrade": "cinematic",
   "cameraMotion": "zoom",
+  "effect": "beat-zoom",
   "audioMode": "clean",
   "autoCutSilence": true,
   "accentColor": "#D97757",
   "showProgressBar": true,
+  "captionsText": "",
   "overlays": [
     {"start": 0, "end": 3.5, "headline": "HOOK TITLE", "subtext": "Short crisp subtitle", "badge": "WATCH", "position": "top", "style": "hook-card"},
     {"start": 4, "end": 8, "headline": "KEY POINT", "subtext": "Clean animated lower third", "badge": "PRO", "position": "lower-third", "style": "lower-third"}
   ]
 }
 </video_edit>
-Allowed: aspect ("9:16"|"1:1"|"16:9"), colorGrade ("original"|"cinematic"|"neon"|"clean"|"retro"), cameraMotion ("static"|"zoom"|"pan"|"pulse"), audioMode ("mute"|"clean"|"keep"), autoCutSilence (boolean). Keep headlines 2-5 words and timestamps inside 0..DURATION_SEC.`;
+Allowed: aspect ("9:16"|"1:1"|"16:9"), colorGrade ("original"|"cinematic"|"neon"|"clean"|"retro"|"noir"|"moody"), cameraMotion ("static"|"zoom"|"pan"|"pulse"), effect ("none"|"beat-zoom"|"shake"|"glitch"|"flash"|"film-grain"), audioMode ("mute"|"clean"|"keep"), autoCutSilence (boolean). Keep headlines 2-5 words and timestamps inside 0..DURATION_SEC.`;
 
 function getDimensions(aspect: AspectMode) {
   if (aspect === "16:9") return { width: 1280, height: 720 };
@@ -174,11 +192,15 @@ function drawEditedFrame(
     if (plan.colorGrade === "cinematic") {
       ctx.filter = "contrast(1.14) saturate(1.18) brightness(0.97)";
     } else if (plan.colorGrade === "neon") {
-      ctx.filter = "contrast(1.2) saturate(1.38) brightness(1.03)";
+      ctx.filter = "contrast(1.22) saturate(1.42) brightness(1.03)";
     } else if (plan.colorGrade === "clean") {
-      ctx.filter = "contrast(1.08) brightness(1.05) saturate(1.06)";
+      ctx.filter = "contrast(1.08) brightness(1.06) saturate(1.08)";
     } else if (plan.colorGrade === "retro") {
-      ctx.filter = "contrast(1.1) sepia(0.22) saturate(1.12)";
+      ctx.filter = "contrast(1.1) sepia(0.26) saturate(1.12)";
+    } else if (plan.colorGrade === "noir") {
+      ctx.filter = "grayscale(1) contrast(1.32) brightness(0.96)";
+    } else if (plan.colorGrade === "moody") {
+      ctx.filter = "contrast(1.2) saturate(0.82) brightness(0.88)";
     } else {
       ctx.filter = "none";
     }
@@ -195,6 +217,7 @@ function drawEditedFrame(
     const prog = duration > 0 ? Math.min(1, time / duration) : 0;
     let zoom = 1;
     let panX = 0;
+    let panY = 0;
     if (plan.cameraMotion === "zoom") {
       zoom = 1 + 0.14 * Math.sin(prog * Math.PI);
     } else if (plan.cameraMotion === "pan") {
@@ -204,9 +227,52 @@ function drawEditedFrame(
       zoom = 1.03 + 0.03 * Math.abs(Math.sin(time * 3.1));
     }
 
+    // CapCut Effects
+    if (plan.effect === "beat-zoom") {
+      const beatPhase = (time * 1.4) % 1;
+      zoom += Math.pow(1 - beatPhase, 3) * 0.12;
+    } else if (plan.effect === "shake") {
+      zoom = Math.max(zoom, 1.06);
+      panX += Math.sin(time * 27) * 9;
+      panY += Math.cos(time * 23) * 7;
+    } else if (plan.effect === "glitch" && Math.sin(time * 11) > 0.85) {
+      panX += (Math.sin(time * 90) > 0 ? 1 : -1) * 18;
+    }
+
     const drawW = vw * fitScale * zoom;
     const drawH = vh * fitScale * zoom;
-    ctx.drawImage(video, (width - drawW) / 2 + panX, (height - drawH) / 2, drawW, drawH);
+    ctx.drawImage(
+      video,
+      (width - drawW) / 2 + panX,
+      (height - drawH) / 2 + panY,
+      drawW,
+      drawH
+    );
+
+    if (plan.effect === "glitch" && Math.sin(time * 11) > 0.85) {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = "#FF0055";
+      ctx.fillRect(0, ((time * 320) % height), width, 16);
+      ctx.fillStyle = "#00F0FF";
+      ctx.fillRect(0, ((time * 540 + 180) % height), width, 10);
+      ctx.restore();
+    } else if (plan.effect === "flash") {
+      const beatFlash = (time * 0.8) % 1;
+      if (beatFlash < 0.09) {
+        ctx.fillStyle = `rgba(255,255,255,${(1 - beatFlash / 0.09) * 0.45})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+    } else if (plan.effect === "film-grain") {
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      for (let g = 0; g < 18; g++) {
+        const gx = ((Math.sin(time * 43 + g * 19) + 1) * 0.5) * width;
+        const gy = ((Math.cos(time * 37 + g * 29) + 1) * 0.5) * height;
+        ctx.fillRect(gx, gy, 3, 3);
+      }
+      ctx.restore();
+    }
     ctx.filter = "none";
   }
 
@@ -321,6 +387,48 @@ function drawEditedFrame(
     ctx.restore();
   }
 
+  // Hormozi / CapCut Animated Word-by-Word Captions
+  if (plan.captionsText && plan.captionsText.trim() && duration > 0) {
+    const words = plan.captionsText.trim().split(/\s+/);
+    if (words.length > 0) {
+      const wordsPerSec = Math.max(1.2, words.length / Math.max(2, duration));
+      const activeIdx = Math.min(words.length - 1, Math.floor(time * wordsPerSec));
+      const groupStart = Math.floor(activeIdx / 3) * 3;
+      const group = words.slice(groupStart, groupStart + 3);
+      const activeInGroup = activeIdx - groupStart;
+
+      ctx.save();
+      const fontSize = Math.round(width * 0.056);
+      ctx.font = `900 ${fontSize}px Inter, system-ui, sans-serif`;
+      ctx.textBaseline = "middle";
+      const totalWidths = group.map((w) => ctx.measureText(w.toUpperCase()).width);
+      const gap = Math.round(width * 0.022);
+      const rowWidth =
+        totalWidths.reduce((a, b) => a + b, 0) + gap * Math.max(0, group.length - 1);
+      let curX = (width - rowWidth) / 2;
+      const capY = height * 0.72;
+
+      for (let gi = 0; gi < group.length; gi++) {
+        const word = group[gi].toUpperCase();
+        const w = totalWidths[gi];
+        const isActive = gi === activeInGroup;
+        ctx.save();
+        ctx.translate(curX + w / 2, capY);
+        if (isActive) ctx.scale(1.12, 1.12);
+        ctx.lineWidth = Math.max(6, Math.round(fontSize * 0.18));
+        ctx.strokeStyle = "rgba(0,0,0,0.92)";
+        ctx.lineJoin = "round";
+        ctx.textAlign = "center";
+        ctx.strokeText(word, 0, 0);
+        ctx.fillStyle = isActive ? "#FACC15" : "#FFFFFF";
+        ctx.fillText(word, 0, 0);
+        ctx.restore();
+        curX += w + gap;
+      }
+      ctx.restore();
+    }
+  }
+
   if (plan.showProgressBar && duration > 0) {
     const prog = Math.min(1, time / duration);
     ctx.fillStyle = "rgba(255,255,255,0.2)";
@@ -352,14 +460,20 @@ export function CoworkVideoView({
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioName, setAudioName] = useState("");
 
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [voiceScript, setVoiceScript] = useState("");
+  const [voiceGenerating, setVoiceGenerating] = useState(false);
+
   const [plan, setPlan] = useState<EditPlan>({
     aspect: "9:16",
     colorGrade: "cinematic",
     cameraMotion: "zoom",
+    effect: "none",
     audioMode: "clean",
     autoCutSilence: false,
     accentColor: "#D97757",
     showProgressBar: true,
+    captionsText: "",
     overlays: [],
   });
 
@@ -458,7 +572,7 @@ export function CoworkVideoView({
   }, [initialPrompt, onClearInitialPrompt]);
 
   const dims = getDimensions(plan.aspect);
-  const maxAllowedSec = usage?.videoEditMaxSeconds ?? 120;
+  const maxAllowedSec = usage?.videoEditMaxSeconds ?? 60;
 
   // Live preview + auto-cut silence skip
   useEffect(() => {
@@ -573,6 +687,7 @@ export function CoworkVideoView({
             aspect: parsed.aspect || plan.aspect,
             colorGrade: parsed.colorGrade || plan.colorGrade,
             cameraMotion: parsed.cameraMotion || plan.cameraMotion,
+            effect: parsed.effect || plan.effect,
             audioMode: parsed.audioMode || plan.audioMode,
             autoCutSilence:
               typeof parsed.autoCutSilence === "boolean"
@@ -583,6 +698,10 @@ export function CoworkVideoView({
               typeof parsed.showProgressBar === "boolean"
                 ? parsed.showProgressBar
                 : plan.showProgressBar,
+            captionsText:
+              typeof parsed.captionsText === "string"
+                ? parsed.captionsText
+                : plan.captionsText,
             overlays: Array.isArray(parsed.overlays) ? parsed.overlays : plan.overlays,
           };
           setPlan(nextPlan);
@@ -970,7 +1089,7 @@ export function CoworkVideoView({
 
               <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#34343B] bg-[#222228] px-2.5 py-1.5 text-[11px] text-[#D4D4D8] hover:border-[#D97757]">
                 <Music className="h-3.5 w-3.5 text-[#D97757]" />
-                <span>{audioName ? audioName.slice(0, 14) : "Add Voice/Music"}</span>
+                <span>{audioName ? audioName.slice(0, 14) : "Add Song/Audio"}</span>
                 <input
                   type="file"
                   accept="audio/*"
@@ -984,7 +1103,97 @@ export function CoworkVideoView({
                   }}
                 />
               </label>
+
+              <button
+                type="button"
+                onClick={() => setVoiceModalOpen((v) => !v)}
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                  voiceModalOpen
+                    ? "border-[#D97757] bg-[#D97757]/15 text-[#F3A68C]"
+                    : "border-[#34343B] bg-[#222228] text-[#D4D4D8] hover:border-[#D97757]"
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#D97757]" />
+                <span>AI Voice + Captions</span>
+              </button>
             </div>
+
+            {voiceModalOpen && (
+              <div className="mb-2.5 rounded-xl border border-[#34343B] bg-[#1D1D22] p-2.5 text-xs">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#BDBDBD]">
+                  <span>Script for Google AI Voiceover + Hormozi Captions</span>
+                  <button
+                    type="button"
+                    onClick={() => setVoiceModalOpen(false)}
+                    className="text-[#8E8E96] hover:text-white"
+                  >
+                    Close
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  value={voiceScript}
+                  onChange={(e) => setVoiceScript(e.target.value)}
+                  placeholder="Apna script likhein (Urdu/English/Hindi) — voiceover + animated captions dono lag jayenge..."
+                  className="mb-2 w-full resize-none rounded-lg border border-[#34343B] bg-[#141418] p-2 text-xs text-[#F5F5F5] outline-none focus:border-[#D97757]"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <select
+                    value={plan.effect}
+                    onChange={(e) =>
+                      setPlan((p) => ({ ...p, effect: e.target.value as CapCutEffect }))
+                    }
+                    className="rounded-lg border border-[#34343B] bg-[#141418] px-2 py-1 text-[11px] text-[#F5F5F5]"
+                  >
+                    <option value="none">Effect: None</option>
+                    <option value="beat-zoom">Effect: Beat-Sync Zoom</option>
+                    <option value="shake">Effect: Dynamic Shake</option>
+                    <option value="glitch">Effect: RGB Glitch</option>
+                    <option value="flash">Effect: Beat Flash</option>
+                    <option value="film-grain">Effect: 35mm Film Grain</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={voiceGenerating || !voiceScript.trim()}
+                    onClick={async () => {
+                      setVoiceGenerating(true);
+                      setErrorMsg(null);
+                      try {
+                        const res = await fetch("/api/voice", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            text: voiceScript.trim(),
+                            voice: "zephyr",
+                            tone: "cheerful",
+                            language: "auto",
+                          }),
+                        });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          throw new Error(err.error || "Voice generation failed");
+                        }
+                        const blob = await res.blob();
+                        if (audioUrl) URL.revokeObjectURL(audioUrl);
+                        setAudioUrl(URL.createObjectURL(blob));
+                        setAudioName("AI Voiceover.wav");
+                        setPlan((p) => ({ ...p, captionsText: voiceScript.trim() }));
+                        setVoiceModalOpen(false);
+                      } catch (err) {
+                        setErrorMsg(
+                          err instanceof Error ? err.message : "Voice generation failed"
+                        );
+                      } finally {
+                        setVoiceGenerating(false);
+                      }
+                    }}
+                    className="rounded-lg bg-[#D97757] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#c56849] disabled:opacity-50"
+                  >
+                    {voiceGenerating ? "Generating..." : "Apply Voice + Captions"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <form
               onSubmit={(e) => {
