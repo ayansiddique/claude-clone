@@ -17,12 +17,14 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Square,
   Trash2,
   X,
 } from "lucide-react";
+import { auditHtmlInHiddenIframe, CodeAuditReport } from "@/lib/codeQaAudit";
 
 export type CodeFile = {
   name: string;
@@ -185,7 +187,7 @@ Mandatory Standards:
    - Never start your reply directly with <artifact> or <file>.
 1. Visual Design & Visible HTML First: Use Tailwind CSS CDN (<script src="https://cdn.tailwindcss.com"></script>), Google Fonts, Lucide Icons (<script src="https://unpkg.com/lucide@latest"></script> + lucide.createIcons()), Three.js when 3D is asked, crisp spacing, glassmorphism cards, and modern color palettes (no Lorem ipsum). Use compact Tailwind utility classes instead of long custom <style> blocks so the ENTIRE page (Navbar, Hero, Features/Menu/Shop, Interactive Modals, and full Footer) completes cleanly within one reply without cutting off! ALWAYS write visible HTML directly inside <body> — NEVER leave empty <div id="app"></div> containers waiting for JS!
 2. Full Interactivity & Zero Dead Buttons: Every single button, tab, search bar, filter, modal, login/signup form, cart, or 3D scene MUST work in JavaScript with localStorage persistence and toast feedback — NEVER leave dead/unwired buttons. For 2D/3D games, NEVER draw plain boxes: draw detailed multi-part sprites, parallax backgrounds, Web Audio API synth sound effects, combo HUDs, and PixelFX particle explosions + screen shake.
-3. Security & Engineering: Strict input validation, XSS-safe DOM updates (textContent), and clean error handling.
+3. Security & Backend Engineering: Strict input validation, XSS-safe DOM updates (textContent), and clean error handling. When backend/database/API/auth is requested, ALSO generate clean multi-file backend files (<file name="server.js">...</file> with Express/JWT/validation and <file name="schema.sql">...</file> with Postgres/Supabase tables & RLS) alongside index.html.
 4. Output Format & Follow-up Edits:
    - NEW single-file apps: wrap in <artifact title="App" type="html" language="html">...</artifact>.
    - NEW multi-file apps: wrap in <file name="index.html">...</file>, <file name="server.js">...</file>.
@@ -222,6 +224,8 @@ export function CodeView({
   const [taskStep, setTaskStep] = useState<number>(0);
   const [copied, setCopied] = useState(false);
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [bossTeamMode, setBossTeamMode] = useState(true);
+  const [auditReport, setAuditReport] = useState<CodeAuditReport | null>(null);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -644,6 +648,87 @@ export function CodeView({
         accumulated += `\n\n⚠️ ${limitWarning}`;
       }
 
+      // Boss Team QA: Real Hidden-Iframe Button, JS Error & Security Audit (+ 1 Auto-Fix pass)
+      const builtHtmlFile = finalFiles.find((f) => f.name.endsWith(".html"));
+      if (bossTeamMode && builtHtmlFile && builtHtmlFile.content.trim()) {
+        setTaskStep(2);
+        let qa = await auditHtmlInHiddenIframe(builtHtmlFile.content);
+        if (!qa.passed && !controller.signal.aborted) {
+          const fixIssues: string[] = [];
+          if (qa.deadButtons.length > 0) {
+            fixIssues.push(`Dead/unwired buttons: ${qa.deadButtons.join(", ")}`);
+          }
+          if (qa.jsErrors.length > 0) {
+            fixIssues.push(`JS runtime errors: ${qa.jsErrors.join("; ")}`);
+          }
+          if (qa.missingFooter) {
+            fixIssues.push("Missing <footer> section");
+          }
+          if (qa.missingClosingHtml) {
+            fixIssues.push("Missing closing </body></html>");
+          }
+
+          if (fixIssues.length > 0) {
+            try {
+              const qaRes = await fetch("/api/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
+                body: JSON.stringify({
+                  model: selectedModel,
+                  enabledPlugins,
+                  systemPrompt:
+                    "You are the QA Auto-Fix Engineer. Fix ONLY the reported dead buttons, JS errors, or missing footer using surgical <edit file=\"index.html\"><find>...</find><replace>...</replace></edit> patches. Ensure every button has a working click handler or onclick.",
+                  messages: [
+                    {
+                      role: "user",
+                      content: `QA Audit found these issues in ${builtHtmlFile.name}:\n- ${fixIssues.join("\n- ")}\n\nCurrent ${builtHtmlFile.name} (tail/body):\n${builtHtmlFile.content.slice(0, 22000)}`,
+                    },
+                  ],
+                }),
+              });
+              if (qaRes.ok && qaRes.body) {
+                const qaReader = qaRes.body.getReader();
+                let qaBuf = "";
+                let qaText = "";
+                while (true) {
+                  const { done, value } = await qaReader.read();
+                  if (done) break;
+                  qaBuf += decoder.decode(value, { stream: true });
+                  const qLines = qaBuf.split("\n\n");
+                  qaBuf = qLines.pop() || "";
+                  for (const qLine of qLines) {
+                    if (!qLine.startsWith("data: ")) continue;
+                    try {
+                      const ev = JSON.parse(qLine.slice(6)) as { type?: string; text?: string };
+                      if (ev.type === "text" && ev.text) qaText += ev.text;
+                    } catch {
+                      // ignore
+                    }
+                  }
+                }
+                const qaPatches = parsePatchesFromReply(qaText);
+                if (qaPatches.length > 0) {
+                  const qaApplied = applyPatchesToFiles(finalFiles, qaPatches);
+                  if (qaApplied.touched.length > 0) {
+                    finalFiles = qaApplied.nextFiles;
+                    applyExtractedFiles(finalFiles);
+                    const updatedHtml = finalFiles.find((f) => f.name.endsWith(".html"));
+                    if (updatedHtml) {
+                      qa = await auditHtmlInHiddenIframe(updatedHtml.content);
+                    }
+                  }
+                }
+              }
+            } catch {
+              // Keep current files if QA pass fails
+            }
+          }
+        }
+        setAuditReport(qa);
+        accumulated += `\n\n🛡️ **${qa.summary}**`;
+      }
+
       setTaskStep(3);
       const updatedFileNames =
         patchResult.touched.length > 0
@@ -764,6 +849,33 @@ export function CodeView({
               Architect Mode · Live Code Streaming · Multi-file &amp; Preview
             </p>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setBossTeamMode((v) => !v)}
+            title="Boss Team Mode: Auto-tests all buttons, JS errors, and security"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+              bossTeamMode
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-[#34343B] bg-[#222228] text-[#A0A0A0]"
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Boss QA {bossTeamMode ? "On" : "Off"}
+          </button>
+          {auditReport && (
+            <span
+              className={`hidden rounded-lg px-2 py-1 text-[10px] font-medium xl:inline-flex ${
+                auditReport.passed
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {auditReport.summary}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
