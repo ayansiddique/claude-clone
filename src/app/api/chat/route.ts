@@ -63,7 +63,7 @@ async function handleGroqStream(params: {
             model: groqModel,
             messages: groqMessages,
             stream: true,
-            max_tokens: maxTokens,
+            max_tokens: Math.min(maxTokens, 8192),
           }),
         }
       );
@@ -477,8 +477,15 @@ async function handleGeminiStream(params: {
     ),
   }));
 
-  const tools = webSearch
-    ? [
+  const lastUserText = (messages[messages.length - 1]?.content || "").toLowerCase();
+  const isBuildPrompt =
+    /\b(website|web app|landing page|html|3d|game|ui|dashboard|portfolio|store|shop|app|artifact|code|fix|button)\b/.test(
+      lastUserText
+    ) && !/\b(search|latest|news|price today|weather|who won)\b/.test(lastUserText);
+
+  const tools =
+    webSearch && !isBuildPrompt
+      ? [
       {
         functionDeclarations: [
           {
@@ -559,6 +566,8 @@ async function handleGeminiStream(params: {
     let buffer = "";
     let pendingFunctionCall: { name: string; args: { query?: string } } | null =
       null;
+    let finishReason = "";
+    let stepText = "";
 
     if (reader) {
       while (true) {
@@ -583,9 +592,12 @@ async function handleGeminiStream(params: {
 
           try {
             const chunk = JSON.parse(jsonStr);
-            const parts = chunk?.candidates?.[0]?.content?.parts || [];
+            const cand = chunk?.candidates?.[0];
+            if (cand?.finishReason) finishReason = String(cand.finishReason);
+            const parts = cand?.content?.parts || [];
             for (const part of parts) {
               if (typeof part.text === "string" && part.text.length > 0) {
+                stepText += part.text;
                 send({ type: "text", text: part.text });
               }
               if (part.functionCall) {
@@ -600,6 +612,26 @@ async function handleGeminiStream(params: {
     }
 
     if (!pendingFunctionCall) {
+      // If Gemini cut off mid-artifact due to RECITATION / MALFORMED_FUNCTION_CALL / OTHER, continue cleanly once
+      if (
+        finishReason &&
+        finishReason !== "STOP" &&
+        finishReason !== "MAX_TOKENS" &&
+        stepText.includes("<artifact") &&
+        !stepText.includes("</artifact>")
+      ) {
+        contents.push({ role: "model", parts: [{ text: stepText }] });
+        contents.push({
+          role: "user",
+          content: undefined,
+          parts: [
+            {
+              text: `Continue the exact <artifact> from right after:\n${stepText.slice(-400)}\nFinish the complete HTML and end with </html></artifact>.`,
+            },
+          ],
+        });
+        continue;
+      }
       break;
     }
 

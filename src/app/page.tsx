@@ -968,9 +968,9 @@ export default function Home() {
         }
       }
 
-      // Auto-continue in Main Chat if an <artifact> was cut off mid-HTML before </artifact> or </html>
+      // Auto-continue in Main Chat if an <artifact> was cut off mid-HTML (even mid-tag like <artifact title="A)
       for (let cont = 0; cont < 2; cont++) {
-        const hasOpenArt = /<artifact\s+[^>]*>/i.test(accumulatedText);
+        const hasOpenArt = /<artifact(?:\s+[^>]*>|\s+title="[^"]*$)/i.test(accumulatedText);
         const hasCloseArt = /<\/artifact>/i.test(accumulatedText);
         const isHtmlOpen = /<artifact\s+[^>]*type="html"[^>]*>/i.test(accumulatedText);
         const needsMore =
